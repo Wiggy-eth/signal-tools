@@ -730,17 +730,7 @@ def email_markdown(data: dict, cfg: dict) -> str:
         A(f"**[Open the full digest →]({url})**")
         A("")
 
-    markers = cfg.get("opinion_markers", [])
-    pool = [s for s in data["signals"] if s["above"]]
-    reported = [s for s in pool if not any(m in (s["url"] or "") for m in markers)]
-    seen: set = set()
-    top = []
-    for sig in (reported or pool):
-        if sig["topic"] in seen:
-            continue
-        seen.add(sig["topic"])
-        top.append(sig)
-    top = top[:cfg.get("top_stories", 4)]
+    top = top_stories(data, cfg)
     if top:
         A("## Top stories")
         A("")
@@ -807,6 +797,294 @@ def email_markdown(data: dict, cfg: dict) -> str:
 # the plumbing. Small on purpose — it handles what render() actually emits and
 # nothing else, because a general markdown parser is a dependency and a whole
 # class of bugs for a document whose author is the function upstairs.
+# ------------------------------------------------------------- the HTML mail
+
+# A mail client is not a browser. There is no JavaScript in any of them, so
+# the page's tabs, search, sort and why-panel cannot exist here at all; and
+# most clients block remote images until the reader asks for them, so every
+# picture has to degrade to something readable. What does survive, in every
+# client worth naming, is a table with inline styles. So that is what this
+# builds: real <td>s for the columns, which Outlook's Word engine handles
+# natively, and one media query to stack them on a phone, which Outlook
+# ignores and does not need, being wide.
+EMAIL_WIDTH = 600
+EMAIL_CARD = 268          # (600 - 2*16 padding - 2*16 gutter) / 2, near enough
+
+MAIL = {
+    "ink": "#1a1a1a", "mute": "#767676", "line": "#e4e1dc",
+    "accent": "#c4740b", "page": "#f2f0ec", "card": "#ffffff",
+    "tint": "#faf9f7", "up": "#17713e", "down": "#a52121",
+}
+
+
+def _hsl_hex(h: int, s: float, l: float) -> str:
+    """HSL to #rrggbb. Mail clients have no hsl(), and no custom properties."""
+    c = (1 - abs(2 * l - 1)) * s
+    x = c * (1 - abs(((h / 60) % 2) - 1))
+    m = l - c / 2
+    r, g, b = [(c, x, 0), (x, c, 0), (0, c, x),
+               (0, x, c), (x, 0, c), (c, 0, x)][int(h / 60) % 6]
+    return "#" + "".join(f"{round((v + m) * 255):02x}" for v in (r, g, b))
+
+
+def source_hue(name: str) -> int:
+    """The same hash index.html uses, so an outlet is one colour in both."""
+    h = 0
+    for ch in name:
+        h = (h * 31 + ord(ch)) % 360
+    return h
+
+
+def _link(url: str, text: str, style: str) -> str:
+    safe = html.escape(text)
+    if not url:
+        return f'<span style="{style}">{safe}</span>'
+    return f'<a href="{html.escape(url, quote=True)}" style="{style}">{safe}</a>'
+
+
+def _shot(sig: dict) -> str:
+    """The card's picture, or a tinted stand-in carrying the source name.
+
+    Roughly half the items have no picture and never will — the feeds do not
+    carry one. The stand-in keeps the card from looking broken, and it is
+    also what a reader sees for a real picture before they allow remote
+    images, which is why the source name is in the markup and not in the
+    file.
+    """
+    hue = source_hue(sig["source"])
+    bg, fg = _hsl_hex(hue, .34, .93), _hsl_hex(hue, .28, .34)
+    # Both the picture and the stand-in are pinned to the same 2:1 box, so the
+    # headlines in a row start on the same line. object-fit crops rather than
+    # squashes, and the clients that ignore it (Outlook's Word engine) stretch
+    # the picture instead — a worse picture, never a broken row.
+    tall = EMAIL_CARD // 2
+    if not sig.get("image"):
+        return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"'
+                f' border="0"><tr><td class="shotph" height="{tall}" valign="middle"'
+                f' style="height:{tall}px;background:{bg};color:{fg};'
+                f'font:600 13px -apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,'
+                f'Arial,sans-serif;text-align:center;padding:0 12px;'
+                f'border-radius:8px 8px 0 0">{html.escape(sig["source"])}</td>'
+                f'</tr></table>')
+    # alt= carries the source name too: with images off, which is the default
+    # in a good many clients, that is the whole of what the reader gets, and
+    # "" would leave a bare broken-image box.
+    return (f'<img class="shotimg" src="{html.escape(sig["image"], quote=True)}"'
+            f' width="{EMAIL_CARD}" height="{tall}"'
+            f' alt="{html.escape(sig["source"], quote=True)}"'
+            f' style="display:block;width:100%;max-width:{EMAIL_CARD}px;'
+            f'height:{tall}px;object-fit:cover;border:0;'
+            f'border-radius:8px 8px 0 0;background:{bg}">')
+
+
+def _card(sig: dict, data: dict, topics: dict) -> str:
+    meta = " &middot; ".join(html.escape(x) for x in (
+        topics.get(sig["topic"], sig["topic"]), sig["source"],
+        age_label(sig["age_days"]), f'{sig["score"]}/{data["max_score"]}'))
+    title = _link(sig["url"], sig["title"],
+                  f'color:{MAIL["ink"]};text-decoration:underline;'
+                  f'text-decoration-color:{MAIL["accent"]};text-underline-offset:2px')
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
+        f' style="border:1px solid {MAIL["line"]};border-radius:9px">'
+        f'<tr><td>{_shot(sig)}</td></tr>'
+        f'<tr><td style="padding:11px 13px 14px">'
+        f'<div style="font:700 15px/1.32 -apple-system,BlinkMacSystemFont,Segoe UI,'
+        f'Helvetica,Arial,sans-serif;margin:0 0 7px">{title}</div>'
+        f'<div style="font:400 12px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,'
+        f'Helvetica,Arial,sans-serif;color:{MAIL["mute"]}">{meta}</div>'
+        f'</td></tr></table>')
+
+
+def _heading(text: str) -> str:
+    return (f'<tr><td style="padding:26px 16px 10px">'
+            f'<div style="font:700 12px/1 -apple-system,BlinkMacSystemFont,Segoe UI,'
+            f'Helvetica,Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;'
+            f'color:{MAIL["accent"]}">{html.escape(text)}</div></td></tr>')
+
+
+def top_stories(data: dict, cfg: dict) -> list[dict]:
+    """The highest scorer in each topic, opinion set aside where there is a
+    choice. Shared by the page's overview, the markdown and the HTML, so the
+    three cannot drift apart."""
+    markers = cfg.get("opinion_markers", [])
+    pool = [s for s in data["signals"] if s["above"]]
+    reported = [s for s in pool if not any(m in (s["url"] or "") for m in markers)]
+    seen: set = set()
+    out = []
+    for sig in (reported or pool):
+        if sig["topic"] in seen:
+            continue
+        seen.add(sig["topic"])
+        out.append(sig)
+    return out[:cfg.get("top_stories", 4)]
+
+
+def email_html(data: dict, cfg: dict) -> str:
+    """The digest as a two-column card layout that survives a mail client."""
+    url = cfg.get("site_url") or ""
+    topics = {t["key"]: t["label"] for t in data["topics"]}
+    c = data["counts"]
+    fam = ("-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif")
+    R: list[str] = []
+    A = R.append
+
+    # --- header
+    A(f'<tr><td style="padding:22px 16px 0">'
+      f'<div style="font:700 25px/1.15 {fam};color:{MAIL["ink"]}">Signal digest</div>'
+      f'<div style="font:400 13px/1.5 {fam};color:{MAIL["mute"]};padding-top:5px">'
+      f'{dt.date.fromisoformat(data["date"]):%A %-d %B %Y} &middot; '
+      f'last {data["window_days"]} days &middot; {c["seen"]} items from {c["feeds"]} '
+      f'feeds, {c["eligible"]} above the threshold</div></td></tr>')
+
+    # --- movers
+    m = data.get("markets") or {}
+    if m.get("moves"):
+        n = (cfg.get("markets") or {}).get("show_each_way", 3)
+        ups = [x for x in m["moves"] if x["pct"] > 0][:n]
+        downs = [x for x in m["moves"] if x["pct"] < 0][-n:][::-1]
+
+        def side(label, rows, colour, arrow):
+            if not rows:
+                return ""
+            out = (f'<div style="font:600 11px/1 {fam};letter-spacing:.07em;'
+                   f'text-transform:uppercase;color:{MAIL["mute"]};padding-bottom:7px">'
+                   f'{label}</div>')
+            for x in rows:
+                out += (f'<div style="font:400 13px/1.65 {fam};color:{MAIL["ink"]}">'
+                        f'<span style="color:{colour};font-weight:700">{arrow}&nbsp;'
+                        f'{x["pct"]:+.1f}%</span> {html.escape(x["label"])}'
+                        f'<span style="color:{MAIL["mute"]}"> &middot; '
+                        f'{x["first"]:,.2f} &rarr; {x["last"]:,.2f}</span></div>')
+            return out
+
+        span = ""
+        if m.get("span"):
+            span = (f'<div style="font:400 12px/1 {fam};color:{MAIL["mute"]};'
+                    f'padding-bottom:11px">Close on '
+                    f'{dt.date.fromisoformat(m["span"]["from"]):%-d %b} &rarr; '
+                    f'{dt.date.fromisoformat(m["span"]["to"]):%-d %b}</div>')
+        A(f'<tr><td style="padding:18px 16px 0"><table role="presentation" width="100%"'
+          f' cellpadding="0" cellspacing="0" border="0" style="background:{MAIL["tint"]};'
+          f'border:1px solid {MAIL["line"]};border-radius:9px">'
+          f'<tr><td style="padding:13px 15px 15px">{span}'
+          f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"'
+          f' border="0"><tr>'
+          f'<td class="col" width="50%" valign="top" style="padding-right:10px">'
+          f'{side("Up most", ups, MAIL["up"], "&#9650;")}</td>'
+          f'<td class="col" width="50%" valign="top">'
+          f'{side("Down most", downs, MAIL["down"], "&#9660;")}</td>'
+          f'</tr></table></td></tr></table></td></tr>')
+
+    # --- top stories, two to a row
+    top = top_stories(data, cfg)
+    if top:
+        A(_heading("Top stories"))
+        A(f'<tr><td style="padding:0 16px 2px"><div style="font:400 12px/1.5 {fam};'
+          f'color:{MAIL["mute"]};padding-bottom:12px">The highest scorer in each '
+          f'topic. The ranking counts; it does not judge.</div></td></tr>')
+        for i in range(0, len(top), 2):
+            pair = top[i:i + 2]
+            cells = (f'<td class="col" width="50%" valign="top" style="padding:0 8px 16px 0">'
+                     f'{_card(pair[0], data, topics)}</td>')
+            if len(pair) > 1:
+                cells += (f'<td class="col" width="50%" valign="top" style="padding:0 0 16px 8px">'
+                          f'{_card(pair[1], data, topics)}</td>')
+            else:
+                cells += '<td class="col" width="50%"></td>'
+            A(f'<tr><td class="pad" style="padding:0 16px"><table role="presentation"'
+              f' width="100%" cellpadding="0" cellspacing="0" border="0">'
+              f'<tr>{cells}</tr></table></td></tr>')
+
+    # --- the next few, as text: pictures for forty headlines is a megabyte of
+    #     mail and a slower open, and the page is where the long list lives.
+    chosen = {s["id"] for s in top}
+    rest = [s for s in data["signals"] if s["above"] and s["id"] not in chosen]
+    if rest:
+        A(_heading("Also above the threshold"))
+        rows = ""
+        quiet = (f'color:{MAIL["ink"]};text-decoration:underline;'
+                 f'text-decoration-color:{MAIL["line"]};text-underline-offset:2px')
+        for sig in rest[:8]:
+            rows += (
+                f'<tr><td style="padding:0 0 11px">'
+                f'<div style="font:600 14px/1.35 {fam}">'
+                f'{_link(sig["url"], sig["title"], quiet)}'
+                f'</div>'
+                f'<div style="font:400 12px/1.5 {fam};color:{MAIL["mute"]};padding-top:3px">'
+                f'{html.escape(topics.get(sig["topic"], sig["topic"]))} &middot; '
+                f'{html.escape(sig["source"])} &middot; {html.escape(age_label(sig["age_days"]))}'
+                f' &middot; {sig["score"]}/{data["max_score"]}</div></td></tr>')
+        A(f'<tr><td class="pad" style="padding:0 16px"><table role="presentation"'
+          f' width="100%" cellpadding="0" cellspacing="0" border="0">{rows}</table></td></tr>')
+
+    # --- recurring
+    tally = data.get("keyword_tally") or []
+    if tally:
+        words = " &middot; ".join(
+            f'{html.escape(k.replace("_", " "))} ({n})' for k, n in tally[:6])
+        A(f'<tr><td style="padding:14px 16px 0"><div style="font:400 13px/1.6 {fam};'
+          f'color:{MAIL["ink"]}"><strong>Recurring this week</strong> &mdash; '
+          f'<span style="color:{MAIL["mute"]}">{words}</span></div></td></tr>')
+
+    # --- the button, table-built so it is a button in Outlook too
+    if url:
+        more = c["eligible"] - len(top)
+        label = (f"Open all {c['eligible']} on the site" if more <= 0 else
+                 f"{more} more, with search and filters")
+        A(f'<tr><td align="center" style="padding:24px 16px 4px">'
+          f'<table role="presentation" cellpadding="0" cellspacing="0" border="0">'
+          f'<tr><td style="background:{MAIL["accent"]};border-radius:8px">'
+          f'<a href="{html.escape(url, quote=True)}" style="display:inline-block;'
+          f'padding:12px 22px;font:700 14px/1 {fam};color:#ffffff;'
+          f'text-decoration:none">{html.escape(label)} &rarr;</a>'
+          f'</td></tr></table></td></tr>')
+
+    # --- footer
+    note = ""
+    if data["broken"] or data["blocked"]:
+        bits = []
+        if data["broken"]:
+            bits.append(f'{len(data["broken"])} feed(s) did not answer')
+        if data["blocked"]:
+            bits.append(f'{len(data["blocked"])} known-shut')
+        note = (f'{" &middot; ".join(bits)} &mdash; named on the site. '
+                f'Reported, never substituted.<br>')
+    A(f'<tr><td style="padding:20px 16px 22px">'
+      f'<div style="border-top:1px solid {MAIL["line"]};padding-top:13px;'
+      f'font:400 11px/1.6 {fam};color:{MAIL["mute"]}">{note}'
+      f'Scored out of {data["max_score"]} on recency, source, keywords and '
+      f'spread. Every feed that failed is named, never quietly dropped.'
+      f'</div></td></tr>')
+
+    pre = (f'{c["eligible"]} above the threshold from {c["feeds"]} feeds '
+           f'&mdash; top stories, movers and what recurred.')
+    return (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta name="color-scheme" content="light">'
+        '<style>@media (max-width:620px){'
+        '.col{display:block !important;width:100% !important;'
+        'padding:0 0 16px 0 !important}'
+        '.pad{padding-left:12px !important;padding-right:12px !important}'
+        # Stacked, the card is wider than one column, so the picture has to
+        # grow with it or it sits in a corner of its own box.
+        '.shotimg{width:100% !important;max-width:100% !important;'
+        'height:auto !important}'
+        '.shotph{height:150px !important}}'
+        '</style></head>'
+        f'<body style="margin:0;padding:0;background:{MAIL["page"]}">'
+        f'<div style="display:none;max-height:0;overflow:hidden;opacity:0">{pre}</div>'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"'
+        f' border="0" style="background:{MAIL["page"]}"><tr>'
+        f'<td align="center" style="padding:22px 10px">'
+        f'<table role="presentation" width="{EMAIL_WIDTH}" cellpadding="0" cellspacing="0"'
+        f' border="0" style="width:{EMAIL_WIDTH}px;max-width:{EMAIL_WIDTH}px;'
+        f'background:{MAIL["card"]};border:1px solid {MAIL["line"]};border-radius:12px">'
+        + "".join(R) +
+        '</table></td></tr></table></body></html>')
+
+
 def to_html(md: str) -> str:
     def esc(t: str) -> str:
         return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -876,7 +1154,7 @@ def to_text(md: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def send_via_resend(subject: str, body: str) -> bool:
+def send_via_resend(subject: str, body: str, html_body: str | None = None) -> bool:
     """Send through Resend's HTTP API.
 
     This exists because app passwords need 2-Step Verification on the Google
@@ -892,7 +1170,8 @@ def send_via_resend(subject: str, body: str) -> bool:
 
     sender = os.environ.get("DIGEST_FROM", "onboarding@resend.dev")
     payload = json.dumps({"from": sender, "to": [to], "subject": subject,
-                          "html": to_html(body), "text": to_text(body)}).encode()
+                          "html": html_body or to_html(body),
+                          "text": to_text(body)}).encode()
     req = urllib.request.Request(
         "https://api.resend.com/emails", data=payload, method="POST",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
@@ -921,7 +1200,7 @@ def send_via_resend(subject: str, body: str) -> bool:
     return True
 
 
-def send_email(subject: str, body: str) -> bool:
+def send_email(subject: str, body: str, html_body: str | None = None) -> bool:
     """Send the digest, or say clearly why it did not.
 
     Two routes, because neither suits everyone. Resend wants an API key and no
@@ -933,7 +1212,7 @@ def send_email(subject: str, body: str) -> bool:
     the digest is still written and committed either way.
     """
     if os.environ.get("RESEND_API_KEY"):
-        return send_via_resend(subject, body)
+        return send_via_resend(subject, body, html_body)
 
     host, to = os.environ.get("SMTP_HOST"), os.environ.get("DIGEST_TO")
     if not host or not to:
@@ -952,7 +1231,10 @@ def send_email(subject: str, body: str) -> bool:
 
     msg = EmailMessage()
     msg["Subject"], msg["From"], msg["To"] = subject, user or to, to
-    msg.set_content(body)
+    # Text first, then the HTML alternative: a client that cannot render the
+    # second shows the first, and this route used to send only the first.
+    msg.set_content(to_text(body))
+    msg.add_alternative(html_body or to_html(body), subtype="html")
 
     port = int(os.environ.get("SMTP_PORT", "587"))
     try:
@@ -1218,7 +1500,8 @@ def main() -> int:
     print(f"wrote {args.site_dir}/latest.json — {len(dated)} edition(s) on the site")
 
     if args.email:
-        send_email(f"Digest — {now:%Y-%m-%d}", email_markdown(data, cfg))
+        send_email(f"Digest — {now:%Y-%m-%d}", email_markdown(data, cfg),
+                   email_html(data, cfg))
     return 0
 
 

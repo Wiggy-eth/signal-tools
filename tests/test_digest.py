@@ -9,9 +9,12 @@ what settles it.
 """
 import datetime as dt
 import json
-import json
 import os
 import sys
+import html as html_mod
+import pathlib
+import shutil
+import subprocess
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -550,7 +553,12 @@ class TestEmail(unittest.TestCase):
             def send_message(self, m):
                 sent["to"] = m["To"]
                 sent["from"] = m["From"]
-                sent["body"] = m.get_content()
+                # multipart/alternative now: the plain part for clients that
+                # cannot render HTML, the HTML part for the ones that can.
+                # This used to be text only, so the layout never arrived.
+                sent["parts"] = {
+                    part.get_content_type(): part.get_content()
+                    for part in m.iter_parts()}
 
         smtplib.SMTP = Working
         try:
@@ -561,7 +569,8 @@ class TestEmail(unittest.TestCase):
         self.assertEqual(sent["from"], "from@b.example")
         self.assertEqual(sent["port"], 587)
         self.assertTrue(sent["tls"], "credentials must not cross the wire in the clear")
-        self.assertIn("# Digest", sent["body"])
+        self.assertIn("# Digest", sent["parts"]["text/plain"])
+        self.assertIn("<", sent["parts"]["text/html"])
 
     def test_auth_is_skipped_when_there_is_nothing_to_authenticate_with(self):
         # A relay on your own network may not want a login at all.
@@ -1014,6 +1023,124 @@ class TestPointerEmail(unittest.TestCase):
         md = ss.email_markdown(self.data, cfg)
         self.assertIn("## Top stories", md)
         self.assertNotIn("Open the full digest", md)
+
+
+class TestHtmlEmail(unittest.TestCase):
+    """The HTML part. A mail client is not a browser: no JavaScript anywhere,
+    remote images off by default in a good many of them, and Outlook still
+    laying out with Word. Every assertion here is one of those three."""
+
+    def setUp(self):
+        self.cfg = dict(CFG, site_url="https://example.com/digest/")
+        _, _, _, self.data = ss.build(self.cfg, NOW, fetcher=fake_fetch)
+        self.html = ss.email_html(self.data, self.cfg)
+
+    def test_every_top_story_is_in_it(self):
+        for sig in ss.top_stories(self.data, self.cfg):
+            self.assertIn(html_mod.escape(sig["title"]), self.html)
+
+    def test_the_markdown_and_the_html_choose_the_same_stories(self):
+        # Both go through top_stories() for exactly this reason: a reader who
+        # gets the plain part must not see a different digest.
+        md = ss.email_markdown(self.data, self.cfg)
+        for sig in ss.top_stories(self.data, self.cfg):
+            self.assertIn(sig["title"], md)
+
+    def test_a_hostile_headline_cannot_inject_markup(self):
+        data = json.loads(json.dumps(self.data))
+        data["signals"][0]["title"] = '<script>alert(1)</script> "quoted"'
+        data["signals"][0]["above"] = True
+        out = ss.email_html(data, self.cfg)
+        self.assertNotIn("<script>", out)
+        self.assertIn("&lt;script&gt;", out)
+
+    def test_a_hostile_image_url_cannot_break_out_of_the_attribute(self):
+        data = json.loads(json.dumps(self.data))
+        top = ss.top_stories(data, self.cfg)[0]
+        for sig in data["signals"]:
+            if sig["id"] == top["id"]:
+                sig["image"] = 'https://e.test/a.jpg" onerror="alert(1)'
+        out = ss.email_html(data, self.cfg)
+        self.assertNotIn('onerror="alert(1)"', out)
+        self.assertIn("&quot;", out)
+
+    def test_an_item_with_no_picture_names_its_source_instead(self):
+        data = json.loads(json.dumps(self.data))
+        for sig in data["signals"]:
+            sig["image"] = ""
+        out = ss.email_html(data, self.cfg)
+        for sig in ss.top_stories(data, self.cfg):
+            self.assertIn(html_mod.escape(sig["source"]), out)
+
+    def test_a_picture_carries_its_source_as_alt_text(self):
+        # Most clients block remote images until the reader allows them. The
+        # alt text is the whole of what they see until then, so "" would
+        # leave a row of empty boxes.
+        data = json.loads(json.dumps(self.data))
+        top = ss.top_stories(data, self.cfg)[0]
+        for sig in data["signals"]:
+            if sig["id"] == top["id"]:
+                sig["image"] = "https://e.test/a.jpg"
+                source = sig["source"]
+        out = ss.email_html(data, self.cfg)
+        self.assertIn(f'alt="{html_mod.escape(source, quote=True)}"', out)
+
+    def test_there_is_no_javascript_in_it(self):
+        # Not "it is stripped" — it cannot be there in the first place. No
+        # mail client runs any, so anything relying on it is a dead element.
+        for dead in ("<script", "onclick=", "onload=", "javascript:"):
+            self.assertNotIn(dead, self.html.lower())
+
+    def test_the_columns_are_table_cells(self):
+        # Outlook on Windows lays out with Word, which has no flexbox and no
+        # grid. Real <td>s are the only two-column layout it renders.
+        self.assertIn('<td class="col"', self.html)
+        for modern in ("display:flex", "display:grid"):
+            self.assertNotIn(modern, self.html)
+
+    def test_it_stacks_on_a_phone(self):
+        self.assertIn("@media (max-width:620px)", self.html)
+        self.assertIn(".col{display:block !important", self.html)
+
+    def test_the_button_points_at_the_site(self):
+        self.assertIn('href="https://example.com/digest/"', self.html)
+
+    def test_no_site_url_means_no_button_rather_than_a_dead_one(self):
+        cfg = dict(CFG)
+        cfg.pop("site_url", None)
+        out = ss.email_html(self.data, cfg)
+        self.assertNotIn("with search and filters", out)
+        self.assertIn("Top stories", out)
+
+    def test_an_empty_digest_does_not_crash(self):
+        bare = dict(self.data, signals=[], broken=[], blocked=[],
+                    keyword_tally=[], markets={"span": None, "moves": [], "failures": []},
+                    counts=dict(self.data["counts"], eligible=0))
+        out = ss.email_html(bare, self.cfg)
+        self.assertIn("Signal digest", out)
+
+    def test_colours_are_hex_because_mail_clients_have_no_hsl(self):
+        self.assertEqual(ss._hsl_hex(0, 1.0, 0.5), "#ff0000")
+        self.assertEqual(ss._hsl_hex(120, 1.0, 0.5), "#00ff00")
+        self.assertEqual(ss._hsl_hex(0, 0.0, 1.0), "#ffffff")
+        self.assertNotIn("hsl(", self.html)
+
+    def test_a_source_is_the_same_colour_here_as_on_the_page(self):
+        """index.html tints a card by hashing the source name. If the two
+        hashes drift, one outlet is green in the mail and blue on the site."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        page = pathlib.Path(__file__).resolve().parent.parent / "index.html"
+        body = page.read_text()
+        start = body.index("function hue(")
+        end = body.index("\n}", start) + 2
+        names = ["CNBC top news", "arXiv cs.AI", "Bank of Canada", "The Verge"]
+        script = (body[start:end] +
+                  "\nconsole.log(JSON.stringify(" + json.dumps(names) + ".map(hue)));")
+        out = subprocess.run([node, "-e", script], capture_output=True, text=True,
+                             timeout=30, check=True).stdout
+        self.assertEqual(json.loads(out), [ss.source_hue(n) for n in names])
 
 
 def rss(items_xml):

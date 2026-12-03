@@ -12,11 +12,11 @@ asked for them.
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**214 tests.** No dependencies — Python standard library and plain Node, so
+**228 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 183
+cd tests && python3 -m unittest discover    # 197
 node tests/triage.test.js                   # 31
 ```
 
@@ -32,11 +32,21 @@ to see the four numbers behind it. Below-threshold items are one toggle away
 rather than hidden, because "what did you leave out" should not require
 cloning the repo.
 
-The email was the first attempt at this and it was the wrong shape: mail
-clients strip most of the CSS, so a layout that reads well in a browser
-arrives flattened, and an email cannot filter or search at all. It is now a
-short pointer — the week's top story in each topic, the biggest movers, and
-a link.
+The email was the first attempt at this and it was the wrong shape: it was
+the whole digest, and a mail client cannot filter, search or sort any of it.
+It is now the overview and nothing more — the top story in each topic with
+its picture, the biggest movers, the next eight headlines, and a link to the
+page for the rest.
+
+It is built as its own thing rather than converted from the markdown, because
+a mail client is not a browser and the differences are not cosmetic. There is
+no JavaScript in any of them, so everything interactive lives on the page and
+only on the page. Most of them block remote images until the reader asks for
+them, so every picture carries its source as alt text and every item without
+one gets a tinted block instead — the same tint the page uses, which a test
+checks by running the page's own hash under Node and comparing. And Outlook
+on Windows still lays out with Word, so the two columns are real table cells
+and stack through one media query, not flexbox or grid.
 
 ```bash
 python3 digest/digest.py --dry-run
