@@ -12,11 +12,11 @@ asked for them.
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**182 tests.** No dependencies — Python standard library and plain Node, so
+**184 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 151
+cd tests && python3 -m unittest discover    # 153
 node tests/triage.test.js                   # 31
 ```
 
@@ -40,9 +40,11 @@ It does **not** try to tell you what is interesting. It gives you a reading
 order and shows its working. Anything that would require judgement is left
 out rather than faked.
 
-The email opens with the three highest-scoring stories and the watchlist's
+The email opens with the highest scorer in each topic and the watchlist's
 best and worst movers over the week, so there is something to read in ten
-seconds. The first version of it opened with two paragraphs of method and
+seconds. One per topic, not the top four overall — the financial feeds are
+the most primary-class, so taking the top four outright gave an overview of
+a four-topic week that was four financial stories. The first version of it opened with two paragraphs of method and
 then twenty-two article summaries, which is a reading list, not a digest.
 
 Prices come from Yahoo's chart endpoint — no key, no account, no

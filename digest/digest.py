@@ -366,15 +366,28 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
     ranked = sorted(surfaced, key=lambda x: -x["score"])
     reported = [s for s in ranked
                 if not any(mk in (s["url"] or "") for mk in markers)]
-    headline = (reported or ranked)[:cfg.get("top_stories", 3)]
+    pool = reported or ranked
+    # One per topic, best first. Taking the top three overall gave an
+    # overview of a four-topic week that was three financial stories: the
+    # financial feeds are the most primary-class, so they win the arithmetic
+    # and then own the summary. The same failure the per-topic cap fixed
+    # further down, in a block that did not have one yet.
+    best_per_topic, seen_topics = [], set()
+    for sig in pool:
+        t = sig.get("topic")
+        if t in seen_topics:
+            continue
+        seen_topics.add(t)
+        best_per_topic.append(sig)
+    headline = best_per_topic[:cfg.get("top_stories", 4)]
     if headline:
         A("## Top stories")
         A("")
-        # Named for what it is. This is the top of the ranking, and the
-        # ranking counts recency, proximity, keywords and spread. It has no
-        # way to know what mattered, and saying so costs one line.
-        A("<sub>Highest scoring of the week. The ranking counts; it does not "
-          "judge.</sub>")
+        # Named for what it is. The ranking counts recency, proximity,
+        # keywords and spread. It has no way to know what mattered, and
+        # saying so costs one line.
+        A("<sub>The highest scorer in each topic. The ranking counts; it "
+          "does not judge.</sub>")
         A("")
         for i, s in enumerate(headline, 1):
             link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]

@@ -710,11 +710,12 @@ class TestTheOverview(unittest.TestCase):
     links. I was hoping for more of an overview." These are the tests for the
     answer to that."""
 
-    def _scored(self, n=8, topic="political"):
+    def _scored(self, n=8, topic="political", topics=None):
         base = dt.datetime(2026, 12, 3, 6, tzinfo=dt.timezone.utc)
         cfg = dict(CFG, surface_threshold=0, max_per_topic=6)
         out = []
         for i in range(n):
+            topic = topics[i % len(topics)] if topics else topic
             out.append(ss.score({
                 "title": f"Story {i} about rates and inspection",
                 "url": f"https://example.org/{i}",
@@ -759,6 +760,7 @@ class TestTheOverview(unittest.TestCase):
         md = ss.render(scored, [], cfg, NOW, len(scored))
         head = md.split("## Top stories")[1].split("\n## ")[0]
         self.assertIn("does not judge", head)
+        self.assertIn("highest scorer in each topic", head)
 
     def test_the_overview_comes_before_the_first_topic_section(self):
         cfg, scored = self._scored()
@@ -766,11 +768,33 @@ class TestTheOverview(unittest.TestCase):
         self.assertLess(md.index("## Top stories"), md.index("## Political"))
 
     def test_how_many_top_stories_is_configurable(self):
-        cfg, scored = self._scored()
+        cfg, scored = self._scored(topics=list(CFG["topics"]))
         cfg = dict(cfg, top_stories=2)
         md = ss.render(scored, [], cfg, NOW, len(scored))
         head = md.split("## Top stories")[1].split("\n## ")[0]
         self.assertEqual(head.count("](https://example.org/"), 2)
+
+    def test_the_top_block_is_one_story_per_topic(self):
+        # Three financial stories is not an overview of a four-topic week.
+        # The financial feeds are the most primary-class, so they win the
+        # arithmetic outright and then own the summary.
+        topics = list(CFG["topics"])
+        self.assertGreater(len(topics), 1, "fixture needs more than one topic")
+        cfg, scored = self._scored(n=12, topics=topics)
+        cfg = dict(cfg, top_stories=4)
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        head = md.split("## Top stories")[1].split("\n## ")[0]
+        self.assertEqual(head.count("](https://example.org/"), len(topics))
+        for t in topics:
+            label = CFG["topics"][t]["label"]
+            self.assertEqual(head.count(f"<sub>{label} ·"), 1,
+                             f"{label} should appear exactly once in the overview")
+
+    def test_a_single_topic_week_still_gets_one_story(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        head = md.split("## Top stories")[1].split("\n## ")[0]
+        self.assertEqual(head.count("](https://example.org/"), 1)
 
     def test_the_method_moved_to_the_bottom(self):
         cfg, scored = self._scored()
