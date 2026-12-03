@@ -108,7 +108,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-43 tests: both feed formats, the window, cross-source dedupe, canonical-source
+44 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 

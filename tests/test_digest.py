@@ -235,6 +235,27 @@ class TestCaps(unittest.TestCase):
         shown = md.split("## Everything else")[0]
         self.assertLessEqual(shown.count("· Firehose ·"), 2)
 
+    def test_filling_a_short_topic_does_not_hand_the_slots_straight_back(self):
+        # The first version of the diversity rule did nothing, because the
+        # fill-up step re-added the very items the rule had just passed over.
+        cfg = dict(CFG, max_per_topic=6, max_per_source_per_topic=2, surface_threshold=0)
+        hog = [ss.score(dict(s, source="Firehose", source_class="research",
+                             topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+               for s in self._many(20)]
+        # Two other outlets, deliberately scoring lower than the firehose.
+        quiet = []
+        for i in range(2):
+            for s in self._many(2):
+                quiet.append(ss.score(dict(s, title=s["title"] + f" from outlet {i}",
+                                           source=f"Outlet {i}", source_class="blog",
+                                           topic="political", dupe_count=1, also_in=[]), NOW, cfg))
+        md = ss.render(hog + quiet, [], cfg, NOW, 24)
+        shown = md.split("## Everything else")[0]
+        self.assertLessEqual(shown.count("· Firehose ·"), 2,
+                             "the fill-up step gave the slots back to the dominant outlet")
+        self.assertIn("· Outlet 0 ·", shown)
+        self.assertIn("· Outlet 1 ·", shown)
+
     def test_the_topic_still_fills_up_if_diversity_cannot(self):
         # One feed and nothing else should still give you a full topic, not
         # two items and four empty slots.

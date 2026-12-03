@@ -283,9 +283,14 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
             picked.append(sig)
         surfaced += picked
         rest = [x for x in here if x not in picked]
-        # If the diversity rule left the topic short, fill it back up by score.
+        # If the diversity rule left the topic short, fill it back up — but
+        # preferring outlets that are not represented yet, then the least
+        # represented, and only then by score. Filling by score alone just
+        # hands the slots straight back to the outlet the rule excluded, which
+        # is exactly what happened the first time this shipped.
         if len(picked) < per_topic:
-            fill = rest[:per_topic - len(picked)]
+            fill = sorted(rest, key=lambda x: (seen.get(x["source"], 0), -x["score"]))
+            fill = fill[:per_topic - len(picked)]
             surfaced += fill
             rest = [x for x in rest if x not in fill]
         overflow += rest
