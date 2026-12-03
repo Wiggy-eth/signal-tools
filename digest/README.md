@@ -49,7 +49,7 @@ pretended to have judgement would be worse than no number.
 
 ## Making it yours
 
-Edit `feeds.json`. Add feeds with a `topic` and a `source_class`; add topics to
+Edit [`feeds.json`](feeds.json). Add feeds with a `topic` and a `source_class`; add topics to
 the `topics` map; put words you care about in `keyword_lexicon`. The lexicon is
 the knob that actually changes what surfaces — the rest is plumbing.
 
@@ -62,11 +62,20 @@ python3 digest/digest.py --check-feeds
 
 ```
 LIVE FEEDS
-  Federal Reserve press    OK      14 items, newest 0d old
-  CNBC top news            DEAD    HTTP 403
+  Federal Reserve press     OK      20 items, newest 1d old
+  BLS releases              DEAD    HTTP 403
+  CBC Politics              DEAD    timed out after 25s, 2 attempts
 CANDIDATE FEEDS
-  SEC press                OK      10 items, newest 1d old
+  SEC press releases        OK      25 items, newest 0d old
+  WSJ markets               STALE   20 items, newest 674d old
 ```
+
+`STALE` matters as much as `DEAD`. A feed that parses perfectly but has not
+published in two years would pass as healthy forever — the real probe turned
+up exactly that, which is why the verdict exists.
+
+Timeouts get one retry; a 403 does not, because it means the same thing the
+second time and retrying it only makes the run slower.
 
 Put candidate URLs in a `candidates` array to test replacements before
 promoting one. A feed with no working URL goes in `blocked` with the reason and
@@ -90,7 +99,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-31 tests: both feed formats, the window, cross-source dedupe, canonical-source
+35 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 

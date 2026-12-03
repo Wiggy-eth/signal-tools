@@ -64,15 +64,32 @@ class Fetched(NamedTuple):
     error: str = ""
 
 
-def fetch(url: str) -> Fetched:
+def fetch(url: str, attempts: int = 2) -> Fetched:
+    """One retry, but only for timeouts.
+
+    A 403 or a 404 means the same thing the second time and retrying it just
+    makes the run slower. A timeout does not: CBC's feed timed out on one probe
+    and answered fine on the next, and losing a whole tap to one slow response
+    is a worse failure than waiting another twenty seconds.
+    """
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return Fetched(r.read())
-    except urllib.error.HTTPError as e:
-        return Fetched(None, f"HTTP {e.code}")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        return Fetched(None, f"{type(e).__name__}: {e}".split(chr(10))[0][:80])
+    last = Fetched(None, "not attempted")
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                return Fetched(r.read())
+        except urllib.error.HTTPError as e:
+            return Fetched(None, f"HTTP {e.code}")
+        except TimeoutError as e:
+            last = Fetched(None, f"timed out after {TIMEOUT}s"
+                                 + (f", {attempts} attempts" if attempt else ""))
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            msg = f"{type(e).__name__}: {e}".split(chr(10))[0][:80]
+            if "timed out" not in msg:
+                return Fetched(None, msg)
+            last = Fetched(None, f"timed out after {TIMEOUT}s"
+                                 + (f", {attempts} attempts" if attempt else ""))
+    return last
 
 
 def _text(el) -> str:
@@ -398,8 +415,13 @@ def check_feeds(cfg: dict) -> int:
             rows.append((kind, name, "EMPTY   parsed as a feed, zero items"))
         else:
             newest = max((i["published"] for i in items if i["published"]), default=None)
-            age = f", newest {(dt.datetime.now(dt.timezone.utc) - newest).days}d old" if newest else ""
-            rows.append((kind, name, f"OK      {len(items)} items{age}"))
+            days = (dt.datetime.now(dt.timezone.utc) - newest).days if newest else None
+            age = f", newest {days}d old" if days is not None else ""
+            # A feed that parses but has not published in months is dead in the
+            # way that matters. One probe turned up a WSJ feed whose newest item
+            # was 674 days old; it would have passed as healthy forever.
+            verdict = "STALE  " if days is not None and days > 90 else "OK     "
+            rows.append((kind, name, f"{verdict} {len(items)} items{age}"))
 
     width = max(len(n) for _, n, _ in rows)
     for kind in ("live", "candidate"):
@@ -412,9 +434,12 @@ def check_feeds(cfg: dict) -> int:
 
     live_rows = [r for r in rows if r[0] == "live"]
     dead = [n for k, n, v in live_rows if not v.startswith("OK")]
+    stale = [n for k, n, v in live_rows if v.startswith("STALE")]
     print(f"\n{len(live_rows) - len(dead)} of {len(live_rows)} live feeds answered.")
     if dead:
-        print("Dead: " + ", ".join(dead))
+        print("Not answering: " + ", ".join(dead))
+    if stale:
+        print("Answering but not publishing (>90d): " + ", ".join(stale))
     return 0
 
 

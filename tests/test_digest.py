@@ -184,6 +184,46 @@ class TestSweep(unittest.TestCase):
         self.assertIn("a quiet week is allowed to look quiet", md)
 
 
+class TestRetry(unittest.TestCase):
+    """A 403 means the same thing twice. A timeout does not."""
+
+    def _counting(self, exc):
+        calls = {"n": 0}
+        def fetcher(url, attempts=2):
+            calls["n"] += 1
+            raise exc
+        return calls, fetcher
+
+    def test_a_timeout_is_retried_once(self):
+        calls = {"n": 0}
+        real = ss.urllib.request.urlopen
+        def boom(*a, **k):
+            calls["n"] += 1
+            raise TimeoutError("the read operation timed out")
+        ss.urllib.request.urlopen = boom
+        try:
+            got = ss.fetch("https://example.invalid/feed")
+        finally:
+            ss.urllib.request.urlopen = real
+        self.assertEqual(calls["n"], 2, "a timeout should be tried twice")
+        self.assertIsNone(got.body)
+        self.assertIn("timed out", got.error)
+
+    def test_an_http_error_is_not_retried(self):
+        calls = {"n": 0}
+        real = ss.urllib.request.urlopen
+        def boom(*a, **k):
+            calls["n"] += 1
+            raise ss.urllib.error.HTTPError("u", 403, "Forbidden", None, None)
+        ss.urllib.request.urlopen = boom
+        try:
+            got = ss.fetch("https://example.invalid/feed")
+        finally:
+            ss.urllib.request.urlopen = real
+        self.assertEqual(calls["n"], 1, "retrying a 403 only makes the run slower")
+        self.assertEqual(got.error, "HTTP 403")
+
+
 class TestJaccard(unittest.TestCase):
     def test_identical(self):
         self.assertEqual(ss.jaccard({"a", "b"}, {"a", "b"}), 1.0)
@@ -226,6 +266,16 @@ class TestRealConfigIsWellFormed(unittest.TestCase):
                              f"{b['name']} must record when it was last probed")
 
     def test_a_blocked_tap_is_not_also_live(self):
+        live = {f["name"] for f in self.cfg["feeds"]}
+        for b in self.cfg.get("blocked", []):
+            self.assertNotIn(b["name"], live)
+
+    def test_blocked_feeds_name_their_replacement_or_their_reason(self):
+        for b in self.cfg.get("blocked", []):
+            self.assertTrue(b.get("reason"), f"{b['name']} is shut but does not say why")
+            self.assertRegex(b.get("last_probed", ""), r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_no_feed_is_both_live_and_blocked(self):
         live = {f["name"] for f in self.cfg["feeds"]}
         for b in self.cfg.get("blocked", []):
             self.assertNotIn(b["name"], live)

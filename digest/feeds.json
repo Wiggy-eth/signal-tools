@@ -29,12 +29,6 @@
       "source_class": "primary"
     },
     {
-      "name": "BLS releases",
-      "url": "https://www.bls.gov/feed/bls_latest.rss",
-      "topic": "financial",
-      "source_class": "primary"
-    },
-    {
       "name": "CNBC top news",
       "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
       "topic": "financial",
@@ -45,6 +39,12 @@
       "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
       "topic": "financial",
       "source_class": "major_press"
+    },
+    {
+      "name": "SEC press releases",
+      "url": "https://www.sec.gov/news/pressreleases.rss",
+      "topic": "financial",
+      "source_class": "primary"
     },
     {
       "name": "CBC Politics",
@@ -77,6 +77,12 @@
       "source_class": "major_press"
     },
     {
+      "name": "NPR Politics",
+      "url": "https://feeds.npr.org/1014/rss.xml",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
       "name": "Guardian Environment",
       "url": "https://www.theguardian.com/environment/rss",
       "topic": "environmental",
@@ -105,6 +111,12 @@
       "url": "https://yaleclimateconnections.org/feed/",
       "topic": "environmental",
       "source_class": "trade_press"
+    },
+    {
+      "name": "Nature Climate Change",
+      "url": "https://www.nature.com/nclimate.rss",
+      "topic": "environmental",
+      "source_class": "research"
     },
     {
       "name": "Hacker News front page",
@@ -141,104 +153,6 @@
       "url": "https://simonwillison.net/atom/everything/",
       "topic": "technological",
       "source_class": "blog"
-    }
-  ],
-  "candidates": [
-    {
-      "name": "FT home",
-      "url": "https://www.ft.com/rss/home"
-    },
-    {
-      "name": "WSJ markets",
-      "url": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml"
-    },
-    {
-      "name": "MarketWatch legacy",
-      "url": "https://www.marketwatch.com/rss/topstories"
-    },
-    {
-      "name": "Economist finance",
-      "url": "https://www.economist.com/finance-and-economics/rss.xml"
-    },
-    {
-      "name": "Statistics Canada",
-      "url": "https://www150.statcan.gc.ca/n1/en/rss/1-eng.xml"
-    },
-    {
-      "name": "SEC press",
-      "url": "https://www.sec.gov/news/pressreleases.rss"
-    },
-    {
-      "name": "Politico picks",
-      "url": "https://www.politico.com/rss/politicopicks.xml"
-    },
-    {
-      "name": "AP politics",
-      "url": "https://apnews.com/hub/politics.rss"
-    },
-    {
-      "name": "NPR politics",
-      "url": "https://feeds.npr.org/1014/rss.xml"
-    },
-    {
-      "name": "Reuters world",
-      "url": "https://www.reutersagency.com/feed/?best-topics=political-general"
-    },
-    {
-      "name": "CP24 / Canada",
-      "url": "https://www.ctvnews.ca/rss/politics/ctvnews-ca-politics-public-rss-1.822302"
-    },
-    {
-      "name": "Nature Climate Change",
-      "url": "https://www.nature.com/nclimate.rss"
-    },
-    {
-      "name": "Phys.org earth",
-      "url": "https://phys.org/rss-feed/earth-news/"
-    },
-    {
-      "name": "UNFCCC news",
-      "url": "https://unfccc.int/news/rss.xml"
-    },
-    {
-      "name": "NOAA climate.gov",
-      "url": "https://www.climate.gov/feeds/news-features.rss"
-    },
-    {
-      "name": "EPA news",
-      "url": "https://www.epa.gov/newsreleases/search/rss"
-    },
-    {
-      "name": "Ars Technica alt",
-      "url": "https://arstechnica.com/feed/"
-    },
-    {
-      "name": "Wired",
-      "url": "https://www.wired.com/feed/rss"
-    },
-    {
-      "name": "MIT Tech Review",
-      "url": "https://www.technologyreview.com/feed/"
-    },
-    {
-      "name": "arXiv cs.LG",
-      "url": "https://rss.arxiv.org/rss/cs.LG"
-    },
-    {
-      "name": "Anthropic news",
-      "url": "https://www.anthropic.com/news/rss.xml"
-    },
-    {
-      "name": "Lobsters",
-      "url": "https://lobste.rs/rss"
-    },
-    {
-      "name": "HN best",
-      "url": "https://hnrss.org/best"
-    },
-    {
-      "name": "Stratechery",
-      "url": "https://stratechery.com/feed/"
     }
   ],
   "keyword_lexicon": {
@@ -321,6 +235,15 @@
       "zero-day"
     ]
   },
-  "blocked": [],
+  "blocked": [
+    {
+      "name": "BLS releases",
+      "url": "https://www.bls.gov/feed/bls_latest.rss",
+      "source_class": "primary",
+      "topic": "financial",
+      "reason": "HTTP 403 to automated clients. Replaced by SEC press releases, which answers.",
+      "last_probed": "2026-12-03"
+    }
+  ],
   "blocked_note": "Feeds with no URL that answers an automated client. Probed with `python3 digest/digest.py --check-feeds`. Listed rather than deleted: a source you cannot reach is a known gap, not an absence."
 }
