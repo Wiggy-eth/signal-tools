@@ -12,11 +12,11 @@ asked for them.
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**169 tests.** No dependencies — Python standard library and plain Node, so
+**179 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 138
+cd tests && python3 -m unittest discover    # 148
 node tests/triage.test.js                   # 31
 ```
 

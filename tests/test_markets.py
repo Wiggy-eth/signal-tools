@@ -8,6 +8,7 @@ bug once already — a 403 served as a well-formed HTML page parsed as a
 valid feed with zero items — so it is tested for here before it can.
 """
 import datetime as dt
+import json
 import os
 import sys
 import unittest
@@ -66,10 +67,92 @@ class TestParsing(unittest.TestCase):
         self.assertEqual(len(got), 3)
 
     def test_the_url_bounds_the_request_by_date(self):
-        url = m.history_url("aapl.us", dt.date(2026, 11, 26), dt.date(2026, 12, 3))
+        url = m.stooq_url("aapl.us", dt.date(2026, 11, 26), dt.date(2026, 12, 3))
         self.assertIn("s=aapl.us", url)
         self.assertIn("d1=20261126", url)
         self.assertIn("d2=20261203", url)
+
+
+def _epoch(d):
+    return int(dt.datetime.combine(d, dt.time(), dt.timezone.utc).timestamp())
+
+
+# Built from the same dates and closes as CSV above, so the two fixtures
+# cannot drift apart and quietly stop describing the same week.
+_SERIES = [(dt.date(2026, 11, 24), 100.0), (dt.date(2026, 11, 25), 101.0),
+           (dt.date(2026, 11, 27), 106.0), (dt.date(2026, 12, 2), 110.0)]
+YAHOO = json.dumps({"chart": {"error": None, "result": [{
+    "timestamp": [_epoch(d) for d, _ in _SERIES],
+    "indicators": {"quote": [{"close": [c for _, c in _SERIES]}]},
+}]}}).encode()
+
+
+class TestYahoo(unittest.TestCase):
+    """The second provider exists because the first one did not survive
+    contact with CI: Stooq served GitHub's runners an HTML page and the
+    first live probe found 0 of 17 symbols usable."""
+
+    def test_a_normal_chart_parses(self):
+        got = m.parse_yahoo(YAHOO)
+        self.assertEqual(len(got), 4)
+        self.assertEqual(got[-1][1], 110.0)
+        self.assertLess(got[0][0], got[-1][0], "oldest first")
+
+    def test_html_is_not_a_chart(self):
+        self.assertIsNone(m.parse_yahoo(b"<!DOCTYPE html><html>no</html>"))
+
+    def test_an_error_payload_is_not_a_quiet_market(self):
+        bad = json.dumps({"chart": {"error": {"code": "Not Found"}, "result": None}}).encode()
+        self.assertIsNone(m.parse_yahoo(bad))
+
+    def test_unrelated_json_is_not_a_chart(self):
+        self.assertIsNone(m.parse_yahoo(b'{"hello": "world"}'))
+
+    def test_nulls_in_the_series_are_holes_not_failures(self):
+        doc = json.loads(YAHOO)
+        doc["chart"]["result"][0]["indicators"]["quote"][0]["close"][1] = None
+        self.assertEqual(len(m.parse_yahoo(json.dumps(doc).encode())), 3)
+
+    def test_the_url_is_bounded_and_escapes_an_index_symbol(self):
+        url = m.yahoo_url("^GSPC", dt.date(2026, 11, 26), dt.date(2026, 12, 3))
+        self.assertIn("%5EGSPC", url)
+        self.assertIn("period1=", url)
+        self.assertIn("interval=1d", url)
+
+
+class TestProviderSelection(unittest.TestCase):
+    def test_each_provider_reads_its_own_symbol_field(self):
+        seen = []
+
+        def spy(url):
+            seen.append(url)
+            return m.Fetched(CSV)
+
+        wl = [{"label": "Apple", "stooq": "aapl.us", "yahoo": "AAPL"}]
+        m.movers(cfg(wl, provider="stooq"), NOW, spy)
+        self.assertIn("s=aapl.us", seen[-1])
+        m.movers(cfg(wl, provider="yahoo"), NOW, spy)
+        self.assertIn("/AAPL?", seen[-1])
+
+    def test_a_symbol_missing_for_the_chosen_provider_is_named(self):
+        wl = [{"label": "Apple", "stooq": "aapl.us"}]
+        moves, failed = m.movers(cfg(wl, provider="yahoo"), NOW, lambda u: m.Fetched(CSV))
+        self.assertEqual(moves, [])
+        self.assertIn("no yahoo symbol configured", failed[0])
+
+    def test_an_unknown_provider_fails_loudly(self):
+        with self.assertRaises(SystemExit):
+            m.movers(cfg([{"label": "x", "symbol": "y"}], provider="nope"), NOW,
+                     lambda u: m.Fetched(CSV))
+
+    def test_both_providers_agree_on_the_same_numbers(self):
+        # Same four closes, two wire formats. If these ever disagree the bug
+        # is in a parser, not in the market.
+        wl = [{"label": "Apple", "stooq": "aapl.us", "yahoo": "AAPL"}]
+        a = m.movers(cfg(wl, provider="stooq"), NOW, lambda u: m.Fetched(CSV))[0][0]
+        b = m.movers(cfg(wl, provider="yahoo"), NOW, lambda u: m.Fetched(YAHOO))[0][0]
+        self.assertAlmostEqual(a.pct, b.pct, places=9)
+        self.assertEqual((a.first, a.last), (b.first, b.last))
 
 
 class TestMovers(unittest.TestCase):

@@ -9,77 +9,95 @@
   "markets": {
     "window_days": 7,
     "show_each_way": 3,
-    "_note": "Stooq symbols. US tickers take .us; indices take a ^ prefix. A ticker that does not answer is named in the email, never dropped \u2014 see digest/markets.py.",
+    "_note": "Each entry carries a symbol per provider, because they disagree: Stooq wants aapl.us and ^spx, Yahoo wants AAPL and ^GSPC. 'provider' picks one; `--check-markets` probes every one and prints what each returns. A ticker that does not answer is named in the email, never dropped.",
     "watchlist": [
       {
-        "symbol": "^spx",
-        "label": "S&P 500"
+        "label": "S&P 500",
+        "stooq": "^spx",
+        "yahoo": "^GSPC"
       },
       {
-        "symbol": "^ndq",
-        "label": "Nasdaq 100"
+        "label": "Nasdaq 100",
+        "stooq": "^ndq",
+        "yahoo": "^NDX"
       },
       {
-        "symbol": "^tsx",
-        "label": "TSX Composite"
+        "label": "TSX Composite",
+        "stooq": "^tsx",
+        "yahoo": "^GSPTSE"
       },
       {
-        "symbol": "nvda.us",
-        "label": "NVIDIA"
+        "label": "NVIDIA",
+        "stooq": "nvda.us",
+        "yahoo": "NVDA"
       },
       {
-        "symbol": "msft.us",
-        "label": "Microsoft"
+        "label": "Microsoft",
+        "stooq": "msft.us",
+        "yahoo": "MSFT"
       },
       {
-        "symbol": "googl.us",
-        "label": "Alphabet"
+        "label": "Alphabet",
+        "stooq": "googl.us",
+        "yahoo": "GOOGL"
       },
       {
-        "symbol": "aapl.us",
-        "label": "Apple"
+        "label": "Apple",
+        "stooq": "aapl.us",
+        "yahoo": "AAPL"
       },
       {
-        "symbol": "amd.us",
-        "label": "AMD"
+        "label": "AMD",
+        "stooq": "amd.us",
+        "yahoo": "AMD"
       },
       {
-        "symbol": "tsla.us",
-        "label": "Tesla"
+        "label": "Tesla",
+        "stooq": "tsla.us",
+        "yahoo": "TSLA"
       },
       {
-        "symbol": "iot.us",
-        "label": "Samsara"
+        "label": "Samsara",
+        "stooq": "iot.us",
+        "yahoo": "IOT"
       },
       {
-        "symbol": "trmb.us",
-        "label": "Trimble"
+        "label": "Trimble",
+        "stooq": "trmb.us",
+        "yahoo": "TRMB"
       },
       {
-        "symbol": "jpm.us",
-        "label": "JPMorgan"
+        "label": "JPMorgan",
+        "stooq": "jpm.us",
+        "yahoo": "JPM"
       },
       {
-        "symbol": "ry.us",
-        "label": "RBC"
+        "label": "RBC",
+        "stooq": "ry.us",
+        "yahoo": "RY.TO"
       },
       {
-        "symbol": "td.us",
-        "label": "TD"
+        "label": "TD",
+        "stooq": "td.us",
+        "yahoo": "TD.TO"
       },
       {
-        "symbol": "xom.us",
-        "label": "Exxon"
+        "label": "Exxon",
+        "stooq": "xom.us",
+        "yahoo": "XOM"
       },
       {
-        "symbol": "fslr.us",
-        "label": "First Solar"
+        "label": "First Solar",
+        "stooq": "fslr.us",
+        "yahoo": "FSLR"
       },
       {
-        "symbol": "nee.us",
-        "label": "NextEra"
+        "label": "NextEra",
+        "stooq": "nee.us",
+        "yahoo": "NEE"
       }
-    ]
+    ],
+    "provider": "yahoo"
   },
   "topics": {
     "financial": {

@@ -21,6 +21,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import json
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,7 +30,13 @@ from typing import NamedTuple
 TIMEOUT = 20
 UA = "signal-tools/1.0 (personal weekly digest; +https://github.com/Wiggy-eth/signal-tools)"
 
-HISTORY = "https://stooq.com/q/d/l/"
+# Two providers, because the first one chosen did not survive contact with
+# CI. Stooq serves a browser HTML page to GitHub's runners instead of CSV —
+# 0 of 17 symbols on the first live probe — which is the same failure the
+# feed side of this tool hit and the reason --check-markets exists at all.
+# Both are keyless. The config picks one; the probe tries every one.
+STOOQ_HISTORY = "https://stooq.com/q/d/l/"
+YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/"
 
 
 class Fetched(NamedTuple):
@@ -59,14 +66,77 @@ def fetch(url: str, attempts: int = 2) -> Fetched:
     return last
 
 
-def history_url(symbol: str, start: dt.date, end: dt.date) -> str:
+def stooq_url(symbol: str, start: dt.date, end: dt.date) -> str:
     q = urllib.parse.urlencode({
         "s": symbol,
         "i": "d",
         "d1": start.strftime("%Y%m%d"),
         "d2": end.strftime("%Y%m%d"),
     })
-    return f"{HISTORY}?{q}"
+    return f"{STOOQ_HISTORY}?{q}"
+
+
+def yahoo_url(symbol: str, start: dt.date, end: dt.date) -> str:
+    # Inclusive of the end day: Yahoo's period2 is exclusive.
+    p1 = int(dt.datetime.combine(start, dt.time()).replace(tzinfo=dt.timezone.utc).timestamp())
+    p2 = int(dt.datetime.combine(end + dt.timedelta(days=1), dt.time())
+             .replace(tzinfo=dt.timezone.utc).timestamp())
+    q = urllib.parse.urlencode({"period1": p1, "period2": p2, "interval": "1d"})
+    return f"{YAHOO_CHART}{urllib.parse.quote(symbol)}?{q}"
+
+
+def parse_yahoo(blob: bytes) -> list[tuple[dt.date, float]] | None:
+    """Yahoo's chart JSON -> [(date, close)], oldest first.
+
+    Same contract as parse_history: None means "this is not a price series",
+    [] means "a real answer with no trading days in the window".
+    """
+    try:
+        doc = json.loads(blob.decode("utf-8", "replace"))
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(doc, dict) or "chart" not in doc:
+        return None
+    chart = doc.get("chart") or {}
+    if chart.get("error"):
+        return None
+    results = chart.get("result")
+    if not results:
+        return None
+    r = results[0] or {}
+    stamps = r.get("timestamp") or []
+    try:
+        closes = r["indicators"]["quote"][0]["close"]
+    except (KeyError, IndexError, TypeError):
+        return None if stamps else []
+    out: list[tuple[dt.date, float]] = []
+    for ts, c in zip(stamps, closes):
+        if c is None:
+            continue  # a hole in the series, not a reason to give up
+        out.append((dt.datetime.fromtimestamp(ts, dt.timezone.utc).date(), float(c)))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+class Provider(NamedTuple):
+    name: str
+    key: str          # which field of a watchlist entry holds its symbol
+    url: object
+    parse: object
+
+
+PROVIDERS = {
+    "stooq": Provider("stooq", "stooq", stooq_url, lambda b: parse_history(b)),
+    "yahoo": Provider("yahoo", "yahoo", yahoo_url, lambda b: parse_yahoo(b)),
+}
+
+
+def provider_for(cfg: dict) -> Provider:
+    name = (cfg.get("markets") or {}).get("provider", "stooq")
+    if name not in PROVIDERS:
+        raise SystemExit(f"unknown markets provider {name!r}; "
+                         f"known: {', '.join(sorted(PROVIDERS))}")
+    return PROVIDERS[name]
 
 
 def parse_history(blob: bytes) -> list[tuple[dt.date, float]] | None:
@@ -137,16 +207,20 @@ def movers(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[list[Move], list
     # compare against across a long weekend or a holiday.
     start = end - dt.timedelta(days=window + 6)
 
+    prov = provider_for(cfg)
     moves: list[Move] = []
     failures: list[str] = []
     for entry in mk.get("watchlist", []):
-        sym = entry["symbol"]
-        label = entry.get("label", sym)
-        got = fetcher(history_url(sym, start, end))
+        sym = entry.get(prov.key) or entry.get("symbol")
+        label = entry.get("label", sym or "?")
+        if not sym:
+            failures.append(f"{label} (no {prov.name} symbol configured)")
+            continue
+        got = fetcher(prov.url(sym, start, end))
         if got.body is None:
             failures.append(f"{label} ({got.error})")
             continue
-        series = parse_history(got.body)
+        series = prov.parse(got.body)
         if series is None:
             failures.append(f"{label} (not a price series)")
             continue

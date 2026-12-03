@@ -774,13 +774,12 @@ def check_feeds(cfg: dict) -> int:
 
 
 def check_markets(cfg: dict) -> int:
-    """Probe every watchlist symbol and say what each one answered.
+    """Probe every watchlist symbol against every provider and report.
 
-    Same reason --check-feeds exists: eight of sixteen feeds in the first
-    version of this tool were shut to automated clients and no offline test
-    could have known. A ticker symbol is a guess until something answers to
-    it, and Stooq's suffixes (.us, ^ for indices) are easy to get wrong in a
-    way that looks like a quiet market rather than a typo.
+    Same reason --check-feeds exists. The first live run of this probe found
+    0 of 17 symbols usable: Stooq serves GitHub's runners a browser HTML page
+    instead of CSV. No offline test could have known that, and without the
+    probe it would have arrived as a Monday email claiming nothing answered.
     """
     now = dt.datetime.now(dt.timezone.utc)
     mk = cfg.get("markets") or {}
@@ -788,29 +787,39 @@ def check_markets(cfg: dict) -> int:
     if not wl:
         print("no watchlist configured")
         return 0
-    print(f"probing {len(wl)} symbols\n")
-    live = 0
-    for entry in wl:
-        sym, label = entry["symbol"], entry.get("label", entry["symbol"])
-        end = now.date()
-        start = end - dt.timedelta(days=int(mk.get("window_days", 7)) + 6)
-        got = markets.fetch(markets.history_url(sym, start, end))
-        if got.body is None:
-            print(f"  DEAD  {label:<16} {sym:<10} {got.error}")
-            continue
-        series = markets.parse_history(got.body)
-        if series is None:
-            peek = got.body.decode("utf-8", "replace").strip().splitlines()[:1]
-            print(f"  DEAD  {label:<16} {sym:<10} not a price series: "
-                  f"{(peek[0][:60] if peek else 'empty body')!r}")
-            continue
-        if len(series) < 2:
-            print(f"  THIN  {label:<16} {sym:<10} {len(series)} close(s) in the window")
-            continue
-        live += 1
-        print(f"  ok    {label:<16} {sym:<10} {len(series)} closes, "
-              f"{series[0][0]} {series[0][1]:,.2f} -> {series[-1][0]} {series[-1][1]:,.2f}")
-    print(f"\n{live} of {len(wl)} symbols usable")
+    chosen = mk.get("provider", "stooq")
+    end = now.date()
+    start = end - dt.timedelta(days=int(mk.get("window_days", 7)) + 6)
+
+    for name in sorted(markets.PROVIDERS):
+        prov = markets.PROVIDERS[name]
+        mark = "  <- configured" if name == chosen else ""
+        print(f"\n=== {name} ==={mark}")
+        live = 0
+        for entry in wl:
+            sym = entry.get(prov.key) or entry.get("symbol")
+            label = entry.get("label", sym or "?")
+            if not sym:
+                print(f"  ----  {label:<16} no {name} symbol configured")
+                continue
+            got = markets.fetch(prov.url(sym, start, end))
+            if got.body is None:
+                print(f"  DEAD  {label:<16} {sym:<10} {got.error}")
+                continue
+            series = prov.parse(got.body)
+            if series is None:
+                peek = got.body.decode("utf-8", "replace").strip().replace("\n", " ")[:70]
+                print(f"  DEAD  {label:<16} {sym:<10} not a price series: {peek!r}")
+                continue
+            if len(series) < 2:
+                print(f"  THIN  {label:<16} {sym:<10} {len(series)} close(s) in the window")
+                continue
+            live += 1
+            pct = (series[-1][1] - series[0][1]) / series[0][1] * 100
+            print(f"  ok    {label:<16} {sym:<10} {len(series)} closes, "
+                  f"{series[0][0]} {series[0][1]:,.2f} -> {series[-1][0]} "
+                  f"{series[-1][1]:,.2f} ({pct:+.1f}%)")
+        print(f"  -- {live} of {len(wl)} usable via {name}")
     return 0
 
 
