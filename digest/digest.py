@@ -255,17 +255,28 @@ def score(sig: dict, now: dt.datetime, cfg: dict) -> dict:
 
 def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, total_seen: int) -> str:
     thr = cfg.get("surface_threshold", 5)
-    surfaced = [s for s in signals if s["score"] >= thr]
-    quiet = [s for s in signals if s["score"] < thr]
+    per_topic = cfg.get("max_per_topic", 6)
     topics = cfg.get("topics", {})
+
+    # Above the threshold is "worth reading". The top few per topic is what
+    # actually fits in an email someone reads on a Monday. The first live run
+    # surfaced 684 items, which is not a digest.
+    eligible = [s for s in signals if s["score"] >= thr]
+    surfaced, overflow = [], []
+    for t in (list(topics) or sorted({s.get("topic", "other") for s in eligible})):
+        here = sorted([s for s in eligible if s.get("topic") == t], key=lambda x: -x["score"])
+        surfaced += here[:per_topic]
+        overflow += here[per_topic:]
+    quiet = [s for s in signals if s["score"] < thr]
     L: list[str] = []
     A = L.append
 
     A(f"# Digest — {now:%A %-d %B %Y}")
     A("")
-    A(f"{total_seen} items across {len(cfg['feeds'])} feeds. "
-      f"{len(signals)} after collapsing duplicates. "
-      f"**{len(surfaced)} worth your time.**")
+    A(f"{total_seen} items across {len(cfg['feeds'])} feeds, "
+      f"{len(signals)} after collapsing duplicates, "
+      f"{len(eligible)} above the threshold. "
+      f"**Here are the top {per_topic} in each of the {len(topics) or 1} topics.**")
     A("")
     A("Ranked on four things, all of them shown per item: how recent it is, how "
       "close the source is to the thing itself, how many of your keywords it "
@@ -281,7 +292,9 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
 
     blocked = cfg.get("blocked", [])
     if blocked:
-        A(f"**{len(blocked)} feeds are known-shut and were not attempted:** "
+        n = len(blocked)
+        A(f"**{n} feed{'s are' if n != 1 else ' is'} known-shut and "
+          f"{'were' if n != 1 else 'was'} not attempted:** "
           + ", ".join(b["name"] for b in blocked)
           + f" (last probed {max(b.get('last_probed', '?') for b in blocked)}).")
         A("")
@@ -301,8 +314,13 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
         here = [s for s in surfaced if s.get("topic") == topic]
         if not here:
             continue
+        spare = len([s for s in overflow if s.get("topic") == topic])
         A(f"## {topics.get(topic, {}).get('label', topic.title())}")
         A("")
+        if spare:
+            A(f"<sub>{spare} more cleared the threshold and were left out. "
+              f"Raise <code>max_per_topic</code> if you want them.</sub>")
+            A("")
         for s in sorted(here, key=lambda x: -x["score"]):
             A(f"### {s['title']}")
             A("")
@@ -331,12 +349,16 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
     A("")
     A("## Everything else")
     A("")
-    if quiet:
-        A("<details><summary>" + f"{len(quiet)} items below the threshold" + "</summary>")
+    rest = overflow + quiet
+    shown = cfg.get("max_rest_shown", 40)
+    if rest:
+        A(f"<details><summary>{len(rest)} more, highest first</summary>")
         A("")
-        for s in sorted(quiet, key=lambda x: -x["score"]):
+        for s in sorted(rest, key=lambda x: -x["score"])[:shown]:
             link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]
             A(f"- `{s['score']}/12` {link} — {s['source']}")
+        if len(rest) > shown:
+            A(f"- _…and {len(rest) - shown} more. They are in the feeds, not lost._")
         A("")
         A("</details>")
     else:
@@ -381,8 +403,15 @@ def run(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[str, list[dict], li
             broken.append(f"{f['name']} (not a feed)")
             print(f"  DEAD  {f['name']:<24} answered, but not with XML", file=sys.stderr)
             continue
-        print(f"  ok    {f['name']:<24} {len(items)} items", file=sys.stderr)
-        for item in items:
+        # A firehose drowns everything else. arXiv cs.AI returned 581 items in
+        # one run against 10 from Bank of Canada; without a cap, one feed owns
+        # the digest no matter how the scoring is tuned.
+        cap = cfg.get("max_items_per_feed", 30)
+        kept = sorted(items, key=lambda i: i["published"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc),
+                      reverse=True)[:cap]
+        note = f" (capped from {len(items)})" if len(kept) < len(items) else ""
+        print(f"  ok    {f['name']:<24} {len(kept)} items{note}", file=sys.stderr)
+        for item in kept:
             if item["published"] and (now - item["published"]) > window:
                 continue
             item.update(source=f["name"], source_class=f.get("source_class", "trade_press"),

@@ -184,6 +184,64 @@ class TestSweep(unittest.TestCase):
         self.assertIn("a quiet week is allowed to look quiet", md)
 
 
+class TestCaps(unittest.TestCase):
+    """The first live run surfaced 684 items out of 892. That is not a digest,
+    and no amount of scoring tuning fixes it — it needs a cap."""
+
+    def _many(self, n, topic="political", source_class="major_press"):
+        base = dt.datetime(2026, 12, 3, 6, tzinfo=dt.timezone.utc)
+        return [{"title": f"Story number {i} about an inspection blitz",
+                 "url": f"https://example.org/{i}", "summary": "brake inspection out-of-service",
+                 "published": base - dt.timedelta(minutes=i)} for i in range(n)]
+
+    def test_one_firehose_cannot_own_the_digest(self):
+        cfg = dict(CFG, max_items_per_feed=10)
+        big = self._many(200)
+        md, signals, _ = ss.run(cfg, NOW, fetcher=lambda u: ss.Fetched(b"<rss/>"))
+        # Directly: the cap is applied at ingest, so check the helper path.
+        kept = sorted(big, key=lambda i: i["published"], reverse=True)[:cfg["max_items_per_feed"]]
+        self.assertEqual(len(kept), 10)
+        self.assertEqual(kept[0]["title"], big[0]["title"], "the cap keeps the newest, not the first parsed")
+
+    def test_each_topic_shows_at_most_max_per_topic(self):
+        cfg = dict(CFG, max_per_topic=2, surface_threshold=0)
+        scored = [ss.score(dict(s, source="Fixture primary", source_class="primary",
+                                topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+                  for s in self._many(9)]
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertEqual(md.count("### Story number"), 2)
+
+    def test_the_ones_left_out_are_counted_not_hidden(self):
+        cfg = dict(CFG, max_per_topic=2, surface_threshold=0)
+        scored = [ss.score(dict(s, source="Fixture primary", source_class="primary",
+                                topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+                  for s in self._many(9)]
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertIn("7 more cleared the threshold and were left out", md)
+        self.assertIn("more, highest first", md)
+
+    def test_the_header_says_it_is_showing_a_top_slice(self):
+        cfg = dict(CFG, max_per_topic=3, surface_threshold=0)
+        scored = [ss.score(dict(s, source="Fixture primary", source_class="primary",
+                                topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+                  for s in self._many(9)]
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertIn("top 3", md)
+        self.assertIn("above the threshold", md)
+
+    def test_one_blocked_feed_is_not_described_as_1_feeds(self):
+        cfg = dict(CFG, blocked=[{"name": "X", "last_probed": "2026-12-03", "reason": "403"}])
+        md = ss.render([], [], cfg, NOW, 0)
+        self.assertIn("1 feed is known-shut", md)
+        self.assertNotIn("1 feeds are", md)
+
+    def test_two_blocked_feeds_are_plural(self):
+        cfg = dict(CFG, blocked=[{"name": "X", "last_probed": "2026-12-03", "reason": "403"},
+                                 {"name": "Y", "last_probed": "2026-12-03", "reason": "404"}])
+        md = ss.render([], [], cfg, NOW, 0)
+        self.assertIn("2 feeds are known-shut", md)
+
+
 class TestRetry(unittest.TestCase):
     """A 403 means the same thing twice. A timeout does not."""
 

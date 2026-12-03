@@ -14,12 +14,17 @@ Standard library only. No `pip install`, nothing to keep up to date.
 ## What it does
 
 1. Fetches every feed in [`feeds.json`](feeds.json) — RSS and Atom, no parser library.
-2. Drops anything outside the window (8 days).
-3. Collapses near-duplicate headlines using Jaccard similarity on stopword-stripped
+2. Keeps the newest `max_items_per_feed` from each (30), so one firehose cannot
+   own the digest. arXiv cs.AI returned 581 items in one run against 10 from the
+   Bank of Canada; no amount of scoring tuning fixes that.
+3. Drops anything outside the window (7 days).
+4. Collapses near-duplicate headlines using Jaccard similarity on stopword-stripped
    tokens, so four outlets running the same story become one entry — and keeps the
    **most primary** source as the canonical one.
-4. Scores what it can count honestly.
-5. Groups by topic and writes markdown.
+5. Scores what it can count honestly.
+5. Groups by topic and shows the top `max_per_topic` (6) in each, because the
+   first live run put 684 items above the threshold and that is not a digest.
+   Everything else is counted and listed, never silently dropped.
 
 ## The score, and what it deliberately is not
 
@@ -99,7 +104,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-35 tests: both feed formats, the window, cross-source dedupe, canonical-source
+41 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 
