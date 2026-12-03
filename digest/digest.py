@@ -144,6 +144,80 @@ def parse_date(raw: str) -> dt.datetime | None:
     return None
 
 
+IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
+
+
+def _img_url(raw: str) -> str:
+    """Normalise a URL found in a feed, or return "" if it is unusable."""
+    u = (raw or "").strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        u = "https:" + u
+    if not u.startswith("https://"):
+        # http:// images are blocked as mixed content on an https page, so
+        # they would render as holes in the grid. Treat them as absent.
+        return ""
+    return u
+
+
+def feed_image(el, kids: dict) -> str:
+    """The article's own picture, taken from the feed and nowhere else.
+
+    Fetching each article to read its og:image would mean 360 extra requests
+    a week against sites that did not ask for them, to show a thumbnail. If
+    a publisher puts the image in the feed, it is offering it; if it does
+    not, the card gets a generated placeholder instead.
+    """
+    def t(x):
+        return x.tag.split("}")[-1]
+
+    # Media RSS, largest first — publishers often ship several sizes, and
+    # the smallest is usually a thumbnail that looks poor at card width.
+    best, best_w = "", -1
+    for k in el.iter():
+        if t(k) not in ("content", "thumbnail"):
+            continue
+        # Media RSS puts the address in url=. Atom's <content> is the article
+        # body and carries no url, so requiring one excludes it without
+        # having to guess at namespace spellings — the first version tested
+        # for "media" in the tag and missed every feed, because the Media RSS
+        # namespace is spelled mrss.
+        url = _img_url(k.get("url", ""))
+        if not url:
+            continue
+        kind = (k.get("medium") or k.get("type") or "")
+        if kind and not kind.startswith("image") and kind != "image":
+            continue
+        if not kind and not url.lower().split("?")[0].endswith(IMG_EXT):
+            continue
+        try:
+            w = int(k.get("width") or 0)
+        except ValueError:
+            w = 0
+        if w == 1:
+            continue  # tracking pixel
+        if w > best_w:
+            best, best_w = url, w
+    if best:
+        return best
+
+    for k in el.iter():
+        if t(k) != "enclosure":
+            continue
+        if (k.get("type") or "").startswith("image/"):
+            url = _img_url(k.get("url", ""))
+            if url:
+                return url
+
+    # Last resort: the first <img> inside the description or content body.
+    body = _text(first(kids, "encoded", "content", "description", "summary"))
+    m = re.search(r"""<img[^>]+src=["']([^"']+)["']""", body or "", re.I)
+    if m:
+        return _img_url(m.group(1))
+    return ""
+
+
 def parse_feed(blob: bytes) -> list[dict] | None:
     """Handle RSS 2.0 and Atom without a third-party parser.
 
@@ -187,6 +261,7 @@ def parse_feed(blob: bytes) -> list[dict] | None:
             "url": link,
             "summary": summary[:600],
             "published": parse_date(raw_date),
+            "image": feed_image(el, kids),
         })
     return items
 
@@ -573,6 +648,7 @@ def to_json(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
             "title": s["title"],
             "url": s["url"],
             "summary": useful_summary(s["title"], s["summary"]),
+            "image": s.get("image") or "",
             "source": s["source"],
             "source_class": s["source_class"],
             "topic": s.get("topic", "other"),

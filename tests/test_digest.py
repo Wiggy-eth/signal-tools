@@ -1016,5 +1016,89 @@ class TestPointerEmail(unittest.TestCase):
         self.assertNotIn("Open the full digest", md)
 
 
+def rss(items_xml):
+    return ("<?xml version='1.0'?><rss version='2.0' "
+            "xmlns:media='http://search.yahoo.com/mrss/'><channel>"
+            + items_xml + "</channel></rss>").encode()
+
+
+ITEM = "<item><title>T</title><link>https://e.test/a</link>{}</item>"
+
+
+class TestArticleImages(unittest.TestCase):
+    """Taken from the feed and nowhere else. Fetching each article to read
+    its og:image would be 360 extra requests a week, against sites that did
+    not ask for them, to show a thumbnail."""
+
+    def one(self, inner):
+        return ss.parse_feed(rss(ITEM.format(inner)))[0]["image"]
+
+    def test_media_content(self):
+        self.assertEqual(
+            self.one("<media:content url='https://e.test/p.jpg' medium='image'/>"),
+            "https://e.test/p.jpg")
+
+    def test_media_thumbnail(self):
+        self.assertEqual(self.one("<media:thumbnail url='https://e.test/t.jpg'/>"),
+                         "https://e.test/t.jpg")
+
+    def test_the_widest_media_content_wins(self):
+        got = self.one("<media:content url='https://e.test/small.jpg' medium='image' width='160'/>"
+                       "<media:content url='https://e.test/big.jpg' medium='image' width='1200'/>")
+        self.assertEqual(got, "https://e.test/big.jpg", "a 160px thumbnail looks poor at card width")
+
+    def test_an_enclosure(self):
+        self.assertEqual(
+            self.one("<enclosure url='https://e.test/e.png' type='image/png'/>"),
+            "https://e.test/e.png")
+
+    def test_a_non_image_enclosure_is_not_a_picture(self):
+        self.assertEqual(
+            self.one("<enclosure url='https://e.test/show.mp3' type='audio/mpeg'/>"), "")
+
+    def test_an_img_inside_the_description(self):
+        self.assertEqual(
+            self.one("<description>&lt;p&gt;&lt;img src=\"https://e.test/d.jpg\"&gt;hi&lt;/p&gt;</description>"),
+            "https://e.test/d.jpg")
+
+    def test_a_tracking_pixel_is_not_a_picture(self):
+        self.assertEqual(
+            self.one("<media:content url='https://e.test/px.gif' medium='image' width='1' height='1'/>"),
+            "")
+
+    def test_protocol_relative_urls_are_made_https(self):
+        self.assertEqual(self.one("<media:thumbnail url='//e.test/p.jpg'/>"),
+                         "https://e.test/p.jpg")
+
+    def test_plain_http_is_dropped_rather_than_rendered_as_a_hole(self):
+        # Mixed content is blocked on an https page, so it would be a broken
+        # image rather than a picture.
+        self.assertEqual(self.one("<media:thumbnail url='http://e.test/p.jpg'/>"), "")
+
+    def test_atom_content_is_a_body_not_a_picture(self):
+        feed = ("<?xml version='1.0'?><feed xmlns='http://www.w3.org/2005/Atom'>"
+                "<entry><title>T</title><link href='https://e.test/a'/>"
+                "<content type='html'>some words</content></entry></feed>").encode()
+        self.assertEqual(ss.parse_feed(feed)[0]["image"], "")
+
+    def test_no_picture_is_an_empty_string_not_a_crash(self):
+        self.assertEqual(self.one(""), "")
+
+    def test_the_image_reaches_the_page_data(self):
+        sig = ss.score({"title": "T", "url": "https://e.test/a", "summary": "s",
+                        "published": NOW, "source": "S", "source_class": "blog",
+                        "topic": "political", "dupe_count": 1, "also_in": [],
+                        "image": "https://e.test/p.jpg"}, NOW, CFG)
+        out = ss.to_json([sig], [], CFG, NOW, 1)
+        self.assertEqual(out["signals"][0]["image"], "https://e.test/p.jpg")
+
+    def test_a_signal_with_no_image_key_does_not_break_the_page_data(self):
+        sig = ss.score({"title": "T", "url": "", "summary": "s", "published": NOW,
+                        "source": "S", "source_class": "blog", "topic": "political",
+                        "dupe_count": 1, "also_in": []}, NOW, CFG)
+        out = ss.to_json([sig], [], CFG, NOW, 1)
+        self.assertEqual(out["signals"][0]["image"], "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

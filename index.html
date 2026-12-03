@@ -76,19 +76,34 @@ button{font:inherit;cursor:pointer}
 /* ----------------------------------------------------------------- items */
 main{padding-top:1.2rem}
 .lede{color:var(--mute);font-size:.85rem;margin:0 0 1rem}
+#list{display:grid;grid-template-columns:1fr;gap:1rem}
+@media (min-width:46rem){ #list{grid-template-columns:1fr 1fr;gap:1.1rem} }
 .card{
-  background:var(--panel);border:1px solid var(--line);border-radius:12px;
-  padding:.95rem 1rem;margin-bottom:.7rem;box-shadow:var(--shadow);
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;
 }
 .card.below{opacity:.72}
-.card h2{font-size:1.02rem;line-height:1.35;margin:0 0 .35rem;font-weight:650}
+.card .body{padding:.85rem .95rem 1rem}
+.shot{display:block;position:relative;aspect-ratio:16/9;background:var(--chip);
+  overflow:hidden;border-bottom:1px solid var(--line)}
+.shot img{width:100%;height:100%;object-fit:cover;display:block;
+  transition:transform .35s ease}
+.card:hover .shot img{transform:scale(1.03)}
+/* No picture in the feed: a generated block, so the grid stays even and
+   nothing looks broken. The hue comes from the source name, so one outlet
+   is always the same colour. */
+.ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:.7rem .8rem;
+  font-size:.82rem;font-weight:650;color:#fff;letter-spacing:.01em;
+  text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.card h2{font-size:1rem;line-height:1.35;margin:0 0 .35rem;font-weight:650}
 .card h2 a{text-decoration:none;background-image:linear-gradient(var(--accent),var(--accent));
   background-size:100% 1px;background-repeat:no-repeat;background-position:0 100%;padding-bottom:1px}
 .card h2 a:hover,.card h2 a:focus-visible{background-size:100% 2px}
 .meta{display:flex;flex-wrap:wrap;gap:.3rem .55rem;align-items:center;
   color:var(--mute);font-size:.8rem}
 .dot::before{content:"·";margin-right:.55rem}
-.sum{margin:.5rem 0 0;color:var(--mute);font-size:.88rem}
+.sum{margin:.5rem 0 0;color:var(--mute);font-size:.86rem;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pill{
   background:var(--chip);border:1px solid var(--line);border-radius:999px;
   padding:.1rem .5rem;font-size:.76rem;font-weight:700;font-variant-numeric:tabular-nums;
@@ -98,9 +113,9 @@ main{padding-top:1.2rem}
 .pill .car{font-weight:400;font-size:.65rem;color:var(--mute);transition:transform .15s}
 .pill[aria-expanded=true]{border-color:var(--accent)}
 .pill[aria-expanded=true] .car{transform:rotate(180deg)}
-.why{margin-top:.6rem;border-top:1px dashed var(--line);padding-top:.55rem;font-size:.8rem}
+.why{margin-top:.6rem;border-top:1px dashed var(--line);padding-top:.55rem;font-size:.78rem}
 .why[hidden]{display:none}
-.bar{display:grid;grid-template-columns:5.2rem 4.5rem 1fr;gap:.5rem;align-items:center;margin:.2rem 0}
+.bar{display:grid;grid-template-columns:4.6rem 2.6rem 1fr;gap:.45rem;align-items:center;margin:.2rem 0}
 .bar i{font-style:normal;color:var(--mute)}
 .track{height:5px;background:var(--chip);border-radius:3px;overflow:hidden}
 .fill{height:100%;background:var(--accent)}
@@ -129,7 +144,6 @@ select{font:inherit;font-size:.85rem;padding:.3rem .4rem;border:1px solid var(--
           <span class="sr">Edition</span>
           <select id="pick"></select>
         </label>
-        <a href="triage/">triage</a>
         <a href="https://github.com/Wiggy-eth/signal-tools">source</a>
       </nav>
     </div>
@@ -222,12 +236,46 @@ function tabs(){
   }
 }
 
+function hue(name){
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+  return h;
+}
+
+function shot(s){
+  const box = el("a", "shot");
+  if (s.url){ box.href = s.url; box.rel = "noopener"; box.tabIndex = -1;
+    box.setAttribute("aria-hidden", "true"); }
+  const ph = el("div", "ph", s.source);
+  const h = hue(s.source);
+  ph.style.background =
+    "linear-gradient(145deg,hsl(" + h + " 42% 38%),hsl(" + ((h + 40) % 360) + " 38% 26%))";
+  box.append(ph);
+  if (s.image){
+    const img = el("img");
+    img.src = s.image;
+    img.alt = "";              // decorative: the headline is right beneath it
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    // A hotlinked image can 404, be hotlink-blocked, or be pulled. Falling
+    // back to the generated block keeps the row even instead of leaving a
+    // torn-image icon in the grid.
+    img.onerror = () => img.remove();
+    box.append(img);
+  }
+  return box;
+}
+
 function card(s){
   const c = el("article", "card" + (s.above ? "" : " below"));
+  c.append(shot(s));
+
+  const body = el("div", "body");
   const h = el("h2");
   if (s.url){ const a = el("a", null, s.title); a.href = s.url;
     a.rel = "noopener"; h.append(a); } else h.append(document.createTextNode(s.title));
-  c.append(h);
+  body.append(h);
 
   const meta = el("div", "meta");
   const pill = el("button", "pill", s.score + "/" + DATA.max_score);
@@ -246,9 +294,9 @@ function card(s){
     meta.append(el("span", "dot", "")); meta.lastChild.append(t);
   }
   if (!s.above) meta.append(el("span", "dot", "below threshold"));
-  c.append(meta);
+  body.append(meta);
 
-  if (s.summary) c.append(el("p", "sum", s.summary.slice(0, 240)));
+  if (s.summary) body.append(el("p", "sum", s.summary.slice(0, 240)));
 
   const why = el("div", "why"); why.hidden = true;
   for (const [key, label] of PARTS){
@@ -264,13 +312,14 @@ function card(s){
   if (s.keywords.length) notes.push("matched " + s.keywords.map(words).join(", "));
   if (s.also_in.length) notes.push("also carried by " + s.also_in.join(", "));
   notes.push(s.source_class.replace(/_/g, " ") + " source");
-  why.append(el("p", "kw", notes.join(" · ")));
-  c.append(why);
+  why.append(el("p", "kw", notes.join(" \u00b7 ")));
+  body.append(why);
 
   pill.onclick = () => {
     why.hidden = !why.hidden;
     pill.setAttribute("aria-expanded", String(!why.hidden));
   };
+  c.append(body);
   return c;
 }
 
