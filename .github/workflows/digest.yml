@@ -12,6 +12,10 @@ on:
         description: "Probe every feed and candidate URL and report. Build no digest."
         type: boolean
         default: false
+      check_markets:
+        description: "Probe every watchlist ticker and report. Build no digest."
+        type: boolean
+        default: false
       dry_run:
         description: "Print the digest without committing or emailing"
         type: boolean
@@ -43,12 +47,24 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Probe every watchlist ticker
+        if: inputs.check_markets
+        run: |
+          python3 digest/digest.py --check-markets | tee /tmp/tickers.txt
+          {
+            echo "### Ticker probe"
+            echo
+            echo '```'
+            cat /tmp/tickers.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Dry run
-        if: ${{ inputs.dry_run && !inputs.check_feeds }}
+        if: ${{ inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
         run: python3 digest/digest.py --dry-run
 
       - name: Build the digest
-        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           DIGEST_FROM: ${{ secrets.DIGEST_FROM }}
@@ -68,7 +84,7 @@ jobs:
           fi
 
       - name: Summary
-        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
         run: |
           LATEST=$(ls -1 archive/*.md 2>/dev/null | grep -v README | tail -1)
           if [ -n "$LATEST" ]; then
@@ -80,7 +96,7 @@ jobs:
           fi
 
       - name: Commit it
-        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

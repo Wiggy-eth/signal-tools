@@ -89,6 +89,22 @@ class TestParsing(unittest.TestCase):
         self.assertIsNone(ss.parse_date(""))
 
 
+def item_rows(md):
+    """The metadata line of each surfaced item.
+
+    The digest now opens with a Top stories block that repeats the headline
+    and the source name, so a bare `md.count("· Outlet 1 ·")` matches the
+    overview as well as the item. Only items carry the score breakdown, so
+    that is what distinguishes them.
+    """
+    return [ln for ln in md.splitlines() if ln.startswith("<sub>") and "recency " in ln]
+
+
+def topic_body(md):
+    """Everything below the overview: the topic sections themselves."""
+    return md.split("\n---\n", 1)[-1]
+
+
 class TestSweep(unittest.TestCase):
     def setUp(self):
         self.md, self.signals, self.broken = ss.run(CFG, NOW, fetcher=fake_fetch)
@@ -135,8 +151,11 @@ class TestSweep(unittest.TestCase):
         self.assertIn("## Technological", self.md)
         pol = self.md.index("## Political")
         tech = self.md.index("## Technological")
-        self.assertLess(pol, self.md.index("Roadcheck"))
-        self.assertLess(tech, self.md.index("alert fatigue"))
+        # Scoped below the overview, which legitimately names the top story
+        # before any topic heading.
+        body = topic_body(self.md)
+        self.assertLess(body.index("## Political"), body.index("Roadcheck"))
+        self.assertLess(body.index("## Technological"), body.index("alert fatigue"))
 
     def test_every_surfaced_item_shows_its_own_arithmetic(self):
         for s in self.signals:
@@ -156,7 +175,10 @@ class TestSweep(unittest.TestCase):
         self.assertEqual(len(signals), 0)
         self.assertEqual(sorted(broken),
                          ["Fixture blog (HTTP 403)", "Fixture primary (HTTP 403)"])
-        self.assertIn("Did not answer this run", md)
+        # Counted at the top, named in full under "What did not answer".
+        self.assertIn("2 dead", md)
+        self.assertIn("## What did not answer", md)
+        self.assertIn("Fixture primary (HTTP 403)", md)
         self.assertIn("never substituted", md)
 
     def test_a_dead_tap_is_named_with_its_reason(self):
@@ -173,7 +195,7 @@ class TestSweep(unittest.TestCase):
         self.assertEqual(len(broken), 2)
         for entry in broken:
             self.assertIn("not a feed", entry)
-        self.assertIn("Did not answer this run", md)
+        self.assertIn("## What did not answer", md)
 
     def test_the_source_table_marks_the_dead_ones(self):
         md, _, _ = ss.run(CFG, NOW, fetcher=dead("HTTP 500"))
@@ -187,6 +209,12 @@ class TestSweep(unittest.TestCase):
 class TestCaps(unittest.TestCase):
     """The first live run surfaced 684 items out of 892. That is not a digest,
     and no amount of scoring tuning fixes it — it needs a cap."""
+
+    @staticmethod
+    def _items(md):
+        """Surfaced items are the only `### ` headings render() emits, and the
+        headline is now the link, so counting the bare title no longer works."""
+        return sum(1 for ln in md.splitlines() if ln.startswith("### "))
 
     def _many(self, n, topic="political", source_class="major_press"):
         base = dt.datetime(2026, 12, 3, 6, tzinfo=dt.timezone.utc)
@@ -209,7 +237,7 @@ class TestCaps(unittest.TestCase):
                                 topic="political", dupe_count=1, also_in=[]), NOW, cfg)
                   for s in self._many(9)]
         md = ss.render(scored, [], cfg, NOW, len(scored))
-        self.assertEqual(md.count("### Story number"), 2)
+        self.assertEqual(self._items(md), 2)
 
     def test_the_ones_left_out_are_counted_not_hidden(self):
         cfg = dict(CFG, max_per_topic=2, surface_threshold=0)
@@ -232,8 +260,8 @@ class TestCaps(unittest.TestCase):
                                 topic="political", dupe_count=1, also_in=[]), NOW, cfg)
                   for i, s in enumerate(self._many(6))]
         md = ss.render(hog + others, [], cfg, NOW, 26)
-        shown = md.split("## Everything else")[0]
-        self.assertLessEqual(shown.count("· Firehose ·"), 2)
+        rows = item_rows(md.split("## Everything else")[0])
+        self.assertLessEqual(len([r for r in rows if "· Firehose ·" in r]), 2)
 
     def test_filling_a_short_topic_does_not_hand_the_slots_straight_back(self):
         # The first version of the diversity rule did nothing, because the
@@ -251,9 +279,10 @@ class TestCaps(unittest.TestCase):
                                            topic="political", dupe_count=1, also_in=[]), NOW, cfg))
         md = ss.render(hog + quiet, [], cfg, NOW, 24)
         shown = md.split("## Everything else")[0]
-        self.assertLessEqual(shown.count("· Firehose ·"), 2,
+        rows = item_rows(shown)
+        self.assertLessEqual(len([r for r in rows if "· Firehose ·" in r]), 2,
                              "the fill-up step gave the slots back to the dominant outlet")
-        self.assertIn("· Outlet 0 ·", shown)
+        self.assertTrue(any("· Outlet 0 ·" in r for r in rows))
         self.assertIn("· Outlet 1 ·", shown)
 
     def test_one_outlet_is_never_more_than_half_a_topic(self):
@@ -265,7 +294,7 @@ class TestCaps(unittest.TestCase):
                 for s in self._many(20)]
         md = ss.render(only, [], cfg, NOW, 20)
         shown = md.split("## Everything else")[0]
-        self.assertEqual(shown.count("### Story number"), 3, "6 // 2 = 3 is the ceiling")
+        self.assertEqual(self._items(shown), 3, "6 // 2 = 3 is the ceiling")
         self.assertIn("17 more cleared the threshold", md)
 
     def test_the_ceiling_still_allows_a_full_topic_from_enough_outlets(self):
@@ -278,9 +307,10 @@ class TestCaps(unittest.TestCase):
                                           topic="political", dupe_count=1, also_in=[]), NOW, cfg))
         md = ss.render(sigs, [], cfg, NOW, len(sigs))
         shown = md.split("## Everything else")[0]
-        self.assertEqual(shown.count("### Story number"), 6)
+        self.assertEqual(self._items(shown), 6)
+        rows = item_rows(shown)
         for i in range(3):
-            self.assertEqual(shown.count(f"· Outlet {i} ·"), 2)
+            self.assertEqual(len([r for r in rows if f"· Outlet {i} ·" in r]), 2)
 
     def test_the_header_says_it_is_showing_a_top_slice(self):
         cfg = dict(CFG, max_per_topic=3, surface_threshold=0)
@@ -288,7 +318,7 @@ class TestCaps(unittest.TestCase):
                                 topic="political", dupe_count=1, also_in=[]), NOW, cfg)
                   for s in self._many(9)]
         md = ss.render(scored, [], cfg, NOW, len(scored))
-        self.assertIn("top 3", md)
+        self.assertIn("top 3 per topic", md)
         self.assertIn("above the threshold", md)
 
     def test_one_blocked_feed_is_not_described_as_1_feeds(self):
@@ -337,7 +367,9 @@ class TestEmailHtml(unittest.TestCase):
 
     SAMPLE = ("# Digest — today\n\n**3 items.**\n\n---\n\n## Financial\n\n"
               "### A headline\n\n`9/12` · Some Feed · 1.2d old\n\n> A summary.\n\n"
-              "<sub>recency 3/3 · source 3/3</sub>\n\n[Read it](https://example.com/x)\n\n"
+              "<sub>recency 3/3 · source 3/3</sub>\n\n"
+              "**1. [A headline](https://example.com/x)**\n\n"
+              "- ▲ **+6.1%** NVIDIA <sub>1,000.00 → 1,061.00</sub>\n\n"
               "## Everything else\n\n<details><summary>40 more</summary>\n\n"
               "- `2/12` [Minor thing](https://example.com/y) — Feed\n\n</details>\n\n"
               "| Feed | Topic |\n|---|---|\n| Some Feed | financial |\n")
@@ -350,7 +382,8 @@ class TestEmailHtml(unittest.TestCase):
             self.assertNotIn(leak, self.html, f"{leak!r} leaked into the email")
 
     def test_links_become_links(self):
-        self.assertIn('<a href="https://example.com/x">Read it</a>', self.html)
+        self.assertIn('href="https://example.com/x"', self.html)
+        self.assertIn(">A headline</a>", self.html)
 
     def test_headings_and_quotes_survive_as_structure(self):
         self.assertIn("<h1", self.html)
@@ -669,6 +702,138 @@ class TestRealConfigIsWellFormed(unittest.TestCase):
             counts[f["topic"]] = counts.get(f["topic"], 0) + 1
         for topic, n in counts.items():
             self.assertGreaterEqual(n, 2, f"{topic} has only {n} feed(s)")
+
+
+class TestTheOverview(unittest.TestCase):
+    """The first email this tool sent was twenty-two article summaries with
+    two paragraphs of method on top. The reply was "it's just pure writing and
+    links. I was hoping for more of an overview." These are the tests for the
+    answer to that."""
+
+    def _scored(self, n=8, topic="political"):
+        base = dt.datetime(2026, 12, 3, 6, tzinfo=dt.timezone.utc)
+        cfg = dict(CFG, surface_threshold=0, max_per_topic=6)
+        out = []
+        for i in range(n):
+            out.append(ss.score({
+                "title": f"Story {i} about rates and inspection",
+                "url": f"https://example.org/{i}",
+                "summary": "a summary",
+                "published": base - dt.timedelta(hours=i),
+                "source": f"Outlet {i}", "source_class": "primary",
+                "topic": topic, "dupe_count": 1, "also_in": [],
+            }, NOW, cfg))
+        return cfg, out
+
+    def test_the_top_of_the_email_names_the_top_story(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertIn("## Top stories", md)
+        head = md.split("## Top stories")[1].split("##")[0]
+        best = max(scored, key=lambda x: x["score"])
+        self.assertIn(best["title"], head)
+
+    def test_the_overview_comes_before_the_first_topic_section(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertLess(md.index("## Top stories"), md.index("## Political"))
+
+    def test_how_many_top_stories_is_configurable(self):
+        cfg, scored = self._scored()
+        cfg = dict(cfg, top_stories=2)
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        head = md.split("## Top stories")[1].split("\n## ")[0]
+        self.assertEqual(head.count("](https://example.org/"), 2)
+
+    def test_the_method_moved_to_the_bottom(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertIn("## How this is ranked", md)
+        self.assertGreater(md.index("## How this is ranked"), md.index("## Political"))
+
+    def test_the_headline_is_the_link_so_there_is_no_read_it_line(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertNotIn("[Read it]", md)
+        self.assertIn("### [Story 0 about rates and inspection](https://example.org/0)", md)
+
+    def test_every_item_still_shows_its_arithmetic(self):
+        # Tightening the layout must not quietly drop the one claim this tool
+        # makes about itself.
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        rows = item_rows(md.split("## Everything else")[0])
+        self.assertEqual(len(rows), 6)
+        for r in rows:
+            for part in ("recency ", "source ", "keywords ", "spread "):
+                self.assertIn(part, r)
+
+    def test_recurring_counts_are_the_real_counts(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        line = [l for l in md.splitlines() if l.startswith("**Recurring this week**")]
+        self.assertEqual(len(line), 1)
+        # Derived, not hardcoded: the line must be the real tally over
+        # everything above the threshold, whatever the lexicon happens to be.
+        tally = {}
+        for sig in scored:
+            for k in sig["keywords"]:
+                tally[k] = tally.get(k, 0) + 1
+        self.assertTrue(tally, "fixture produced no keyword hits to count")
+        for k, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:6]:
+            self.assertIn(f"{k.replace('_', ' ')} ({n})", line[0])
+
+    def test_a_week_with_no_keyword_hits_prints_no_recurring_line(self):
+        cfg, scored = self._scored()
+        for s in scored:
+            s["keywords"] = []
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertNotIn("**Recurring this week**", md)
+
+    def test_the_markets_block_lands_in_the_digest(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored),
+                       ["## Markets", "", "- ▲ **+6.1%** NVIDIA", ""])
+        self.assertIn("## Markets", md)
+        self.assertIn("+6.1%", md)
+        self.assertLess(md.index("## Markets"), md.index("## Political"))
+
+    def test_no_markets_configured_changes_nothing_else(self):
+        cfg, scored = self._scored()
+        self.assertNotIn("## Markets", ss.render(scored, [], cfg, NOW, len(scored)))
+
+    def test_run_skips_the_price_fetch_when_no_watchlist_is_configured(self):
+        calls = []
+        cfg = dict(CFG, feeds=[])
+        ss.run(cfg, NOW, fetcher=lambda u: ss.Fetched(b"<rss/>"),
+               market_fetcher=lambda u: calls.append(u) or ss.Fetched(b""))
+        self.assertEqual(calls, [], "fetched prices with no watchlist configured")
+
+    def test_run_fetches_one_url_per_watchlist_symbol(self):
+        calls = []
+        cfg = dict(CFG, feeds=[], markets={
+            "window_days": 7, "show_each_way": 3,
+            "watchlist": [{"symbol": "a.us", "label": "A"}, {"symbol": "b.us", "label": "B"}]})
+        md, _, _ = ss.run(cfg, NOW, fetcher=lambda u: ss.Fetched(b"<rss/>"),
+                          market_fetcher=lambda u: calls.append(u) or ss.Fetched(None, "HTTP 404"))
+        self.assertEqual(len(calls), 2)
+        # And both dead symbols are named rather than dropped.
+        self.assertIn("A (HTTP 404)", md)
+        self.assertIn("B (HTTP 404)", md)
+
+
+class TestOverviewHtml(unittest.TestCase):
+    def test_a_markets_row_survives_into_the_email(self):
+        html = ss.to_html("## Markets\n\n- \u25b2 **+6.1%** NVIDIA <sub>1,000.00 \u2192 1,061.00</sub>\n")
+        self.assertIn("\u25b2", html)
+        self.assertIn("<strong>+6.1%</strong>", html)
+        self.assertNotIn("<sub>", html)
+
+    def test_a_numbered_top_story_survives_as_a_link(self):
+        html = ss.to_html("**1. [A headline](https://example.com/x)**")
+        self.assertIn('href="https://example.com/x"', html)
+        self.assertIn(">A headline</a>", html)
+        self.assertNotIn("**", html)
 
 
 if __name__ == "__main__":

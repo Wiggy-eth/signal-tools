@@ -30,6 +30,11 @@ from typing import NamedTuple
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
+# Sibling module, same directory. Prices are a different kind of tap from
+# feeds — CSV, numeric, one request per symbol — so they live apart.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import markets  # noqa: E402
+
 UA = "feed-digest/1.0 (+https://github.com/Wiggy-eth/signal-tools)"
 TIMEOUT = 25
 
@@ -262,7 +267,17 @@ def score(sig: dict, now: dt.datetime, cfg: dict) -> dict:
 
 # ------------------------------------------------------------------ rendering
 
-def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, total_seen: int) -> str:
+def age_label(days) -> str:
+    """"0.4d old" is a machine talking. Readers want today / 2d / undated."""
+    if days is None:
+        return "undated"
+    if days < 1:
+        return "today"
+    return f"{round(days)}d"
+
+
+def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
+           total_seen: int, market_lines: list[str] | None = None) -> str:
     thr = cfg.get("surface_threshold", 5)
     per_topic = cfg.get("max_per_topic", 6)
     topics = cfg.get("topics", {})
@@ -320,31 +335,56 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
 
     A(f"# Digest — {now:%A %-d %B %Y}")
     A("")
-    A(f"{total_seen} items across {len(cfg['feeds'])} feeds, "
-      f"{len(signals)} after collapsing duplicates, "
-      f"{len(eligible)} above the threshold. "
-      f"**Here are the top {per_topic} in each of the {len(topics) or 1} topics.**")
-    A("")
-    A("Ranked on four things, all of them shown per item: how recent it is, how "
-      "close the source is to the thing itself, how many of your keywords it "
-      "hit, and how many independent outlets carried it. That is all the "
-      "ranking is — a reading order, not an opinion.")
+    # Counted at the top, named in full at the bottom. Three stacked failure
+    # notices between the overview and the first story put the plumbing
+    # ahead of the news; moving them down keeps the rule (nothing is ever
+    # quietly substituted) without spending the first screen on it.
+    misses = []
+    if broken:
+        misses.append(f"{len(broken)} dead")
+    if cfg.get("blocked"):
+        misses.append(f"{len(cfg['blocked'])} shut")
+    miss = f" ({', '.join(misses)}, named below)" if misses else ""
+    A(f"<sub>{total_seen} items from {len(cfg['feeds'])} feeds{miss} · "
+      f"{len(signals)} after collapsing duplicates · "
+      f"{len(eligible)} above the threshold · top {per_topic} per topic below</sub>")
     A("")
 
-    if broken:
-        A(f"**Did not answer this run:** {', '.join(broken)}. "
-          "Reported, never substituted — a digest that quietly shrinks is worse "
-          "than one that says what it missed.")
+    # ---------------------------------------------------- the ten-second read
+    # The first version of this email opened with two paragraphs of method and
+    # then twenty-two article summaries. That is a reading list, not a digest:
+    # you cannot tell from the top of it whether anything happened. Whatever
+    # is further down, the first screen now answers that. The method moved to
+    # the bottom, where it is still stated in full and no longer in the way.
+    headline = sorted(surfaced, key=lambda x: -x["score"])[:cfg.get("top_stories", 3)]
+    if headline:
+        A("## Top stories")
+        A("")
+        for i, s in enumerate(headline, 1):
+            link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]
+            age = age_label(s["age_days"])
+            tl = topics.get(s.get("topic"), {}).get("label", str(s.get("topic", "—")))
+            A(f"**{i}. {link}**")
+            A(f"<sub>{tl} · {s['source']} · {age} · {s['score']}/12</sub>")
+            A("")
+
+    if market_lines:
+        L.extend(market_lines)
+
+    # Countable, not clever. How often each configured keyword turned up
+    # across everything above the threshold — the one summary line this tool
+    # can write without inventing a judgement it has no way to make.
+    tally: dict[str, int] = {}
+    for sig in eligible:
+        for k in sig.get("keywords", []):
+            tally[k] = tally.get(k, 0) + 1
+    top_k = sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
+    if top_k:
+        A("**Recurring this week** — "
+          + " · ".join(f"{k.replace('_', ' ')} ({n})" for k, n in top_k))
         A("")
 
     blocked = cfg.get("blocked", [])
-    if blocked:
-        n = len(blocked)
-        A(f"**{n} feed{'s are' if n != 1 else ' is'} known-shut and "
-          f"{'were' if n != 1 else 'was'} not attempted:** "
-          + ", ".join(b["name"] for b in blocked)
-          + f" (last probed {max(b.get('last_probed', '?') for b in blocked)}).")
-        A("")
 
     A("---")
     A("")
@@ -368,27 +408,30 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
             A(f"<sub>{spare} more cleared the threshold and were left out. "
               f"Raise <code>max_per_topic</code> if you want them.</sub>")
             A("")
+        # Three lines an item, not six. The headline IS the link, so the
+        # twenty-two standalone "Read it" lines are gone, and the score has
+        # moved in with the rest of the metadata. The per-component breakdown
+        # stays: it is the one claim this tool makes about itself, and an
+        # email that hides its working to look tidier is the wrong trade.
         for s in sorted(here, key=lambda x: -x["score"]):
-            A(f"### {s['title']}")
-            A("")
-            A(f"`{s['score']}/12` · {s['source']}"
-              + (f" · {s['age_days']}d old" if s["age_days"] is not None else " · undated"))
-            A("")
-            if s["summary"]:
-                A(f"> {s['summary'][:320]}")
-                A("")
+            link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]
+            A(f"### {link}")
             bits = [
+                f"**{s['score']}/12**",
+                s["source"],
+                age_label(s["age_days"]),
                 f"recency {s['s_recency']}/3",
                 f"source {s['s_source']}/3 ({s['source_class']})",
                 f"keywords {s['s_keyword']}/3"
-                + (f" ({', '.join(s['keywords'])})" if s["keywords"] else " (none)"),
+                + (f" ({', '.join(k.replace('_', ' ') for k in s['keywords'])})"
+                   if s["keywords"] else " (none)"),
                 f"spread {s['s_repetition']}/3"
                 + (f" (also: {', '.join(s['also_in'])})" if s["also_in"] else " (one outlet)"),
             ]
             A("<sub>" + " · ".join(bits) + "</sub>")
             A("")
-            if s["url"]:
-                A(f"[Read it]({s['url']})")
+            if s["summary"]:
+                A(f"> {s['summary'][:200]}")
                 A("")
         A("")
 
@@ -425,6 +468,31 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
         n = by_src.get(f["name"], 0)
         up = len([s for s in surfaced if s["source"] == f["name"]])
         A(f"| {f['name']}{note} | {f.get('topic', '—')} | {n} | {up} |")
+    A("")
+    if broken or blocked:
+        A("## What did not answer")
+        A("")
+        if broken:
+            A(f"**This run:** {', '.join(broken)}. "
+              "Reported, never substituted — a digest that quietly shrinks is "
+              "worse than one that says what it missed.")
+            A("")
+        if blocked:
+            n = len(blocked)
+            A(f"**{n} feed{'s are' if n != 1 else ' is'} known-shut and "
+              f"{'were' if n != 1 else 'was'} not attempted:** "
+              + ", ".join(b["name"] for b in blocked)
+              + f" (last probed {max(b.get('last_probed', '?') for b in blocked)}).")
+            A("")
+
+    A("## How this is ranked")
+    A("")
+    A("Four things, all of them shown on every item: how recent it is, how "
+      "close the source is to the thing itself, how many of your keywords it "
+      "hit, and how many independent outlets carried it. Three points each, "
+      f"twelve in all, {thr} to be surfaced. That is the whole ranking — a "
+      "reading order, not an opinion. Nothing here tries to tell you what is "
+      "interesting, and the market numbers are a thermometer, not advice.")
     A("")
     A(f"<sub>Built by <code>digest/digest.py</code> at {now:%Y-%m-%d %H:%M} UTC. "
       "Window: last "
@@ -470,7 +538,13 @@ def to_html(md: str) -> str:
                        r'<span style="color:#767676;font-size:12px">\1</span>', t)
             t = re.sub(r"&lt;code&gt;(.*?)&lt;/code&gt;", r"<code>\1</code>", t)
             t = re.sub(r"`([^`]+)`", r'<code style="background:#f3f3f3;padding:1px 4px">\1</code>', t)
-            t = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', t)
+            # Default link blue in a mail client reads as a web page, not a
+            # digest. Ink-coloured text with a warm underline keeps the
+            # headline readable as a headline and still obviously clickable.
+            t = re.sub(
+                r"\[([^\]]+)\]\(([^)]+)\)",
+                r'<a href="\2" style="color:#1a1a1a;text-decoration:underline;'
+                r'text-decoration-color:#c4740b;text-underline-offset:2px">\1</a>', t)
             t = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", t)
             t = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", t)
             return t
@@ -604,7 +678,8 @@ def send_email(subject: str, body: str) -> bool:
 
 # ----------------------------------------------------------------------- main
 
-def run(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[str, list[dict], list[str]]:
+def run(cfg: dict, now: dt.datetime, fetcher=fetch,
+        market_fetcher=None) -> tuple[str, list[dict], list[str]]:
     window = dt.timedelta(days=cfg.get("window_days", 10))
     raw: list[dict] = []
     broken: list[str] = []
@@ -634,7 +709,17 @@ def run(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[str, list[dict], li
                         topic=f.get("topic", "other"))
             raw.append(item)
     signals = [score(s, now, cfg) for s in dedupe(raw)]
-    return render(signals, broken, cfg, now, len(raw)), signals, broken
+
+    market_lines: list[str] = []
+    if cfg.get("markets", {}).get("watchlist"):
+        moves, failed = markets.movers(cfg, now, market_fetcher or markets.fetch)
+        for m in moves:
+            print(f"  ok    {m.label:<24} {m.pct:+.2f}%", file=sys.stderr)
+        for f in failed:
+            print(f"  DEAD  {f}", file=sys.stderr)
+        market_lines = markets.render(moves, failed, cfg)
+
+    return render(signals, broken, cfg, now, len(raw), market_lines), signals, broken
 
 
 def check_feeds(cfg: dict) -> int:
@@ -688,6 +773,47 @@ def check_feeds(cfg: dict) -> int:
     return 0
 
 
+def check_markets(cfg: dict) -> int:
+    """Probe every watchlist symbol and say what each one answered.
+
+    Same reason --check-feeds exists: eight of sixteen feeds in the first
+    version of this tool were shut to automated clients and no offline test
+    could have known. A ticker symbol is a guess until something answers to
+    it, and Stooq's suffixes (.us, ^ for indices) are easy to get wrong in a
+    way that looks like a quiet market rather than a typo.
+    """
+    now = dt.datetime.now(dt.timezone.utc)
+    mk = cfg.get("markets") or {}
+    wl = mk.get("watchlist", [])
+    if not wl:
+        print("no watchlist configured")
+        return 0
+    print(f"probing {len(wl)} symbols\n")
+    live = 0
+    for entry in wl:
+        sym, label = entry["symbol"], entry.get("label", entry["symbol"])
+        end = now.date()
+        start = end - dt.timedelta(days=int(mk.get("window_days", 7)) + 6)
+        got = markets.fetch(markets.history_url(sym, start, end))
+        if got.body is None:
+            print(f"  DEAD  {label:<16} {sym:<10} {got.error}")
+            continue
+        series = markets.parse_history(got.body)
+        if series is None:
+            peek = got.body.decode("utf-8", "replace").strip().splitlines()[:1]
+            print(f"  DEAD  {label:<16} {sym:<10} not a price series: "
+                  f"{(peek[0][:60] if peek else 'empty body')!r}")
+            continue
+        if len(series) < 2:
+            print(f"  THIN  {label:<16} {sym:<10} {len(series)} close(s) in the window")
+            continue
+        live += 1
+        print(f"  ok    {label:<16} {sym:<10} {len(series)} closes, "
+              f"{series[0][0]} {series[0][1]:,.2f} -> {series[-1][0]} {series[-1][1]:,.2f}")
+    print(f"\n{live} of {len(wl)} symbols usable")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "feeds.json"))
@@ -696,12 +822,16 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="print, write nothing")
     ap.add_argument("--check-feeds", action="store_true",
                     help="probe every feed and candidate URL and report, fetch nothing else")
+    ap.add_argument("--check-markets", action="store_true",
+                    help="probe every watchlist symbol and report, fetch nothing else")
     args = ap.parse_args()
 
     with open(args.config) as fh:
         cfg = json.load(fh)
     if args.check_feeds:
         return check_feeds(cfg)
+    if args.check_markets:
+        return check_markets(cfg)
 
     now = dt.datetime.now(dt.timezone.utc)
     md, signals, broken = run(cfg, now)

@@ -8,15 +8,15 @@ asked for them.
 
 | | What it does | Run it |
 |---|---|---|
-| **[digest](digest/)** | Reads 24 feeds across finance, politics, environment and tech. Collapses the same story told by four outlets into one entry, ranks the rest, groups by topic, emails you the result on Monday. | GitHub Actions, weekly |
+| **[digest](digest/)** | Reads 24 feeds across finance, politics, environment and tech plus a 17-ticker watchlist. Opens with the week's top stories and its biggest market moves, then the ranked rest by topic, emailed on Monday. | GitHub Actions, weekly |
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**135 tests.** No dependencies — Python standard library and plain Node, so
+**169 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 104
+cd tests && python3 -m unittest discover    # 138
 node tests/triage.test.js                   # 31
 ```
 
@@ -40,12 +40,23 @@ It does **not** try to tell you what is interesting. It gives you a reading
 order and shows its working. Anything that would require judgement is left
 out rather than faked.
 
-Two decisions worth knowing about:
+The email opens with the three highest-scoring stories and the watchlist's
+best and worst movers over the week, so there is something to read in ten
+seconds. The first version of it opened with two paragraphs of method and
+then twenty-two article summaries, which is a reading list, not a digest.
+
+Prices come from Stooq's CSV endpoint — no key, no account, no dependency —
+and every row prints the two closing prices the percentage was computed
+from, so the arithmetic is checkable. It does not say why anything moved.
+
+Three decisions worth knowing about:
 
 - **A feed that fails is named, never substituted.** A digest that quietly
   shrinks is worse than one that says what it missed.
 - **The source class is about proximity, not prestige.** A central bank
   announcing a rate decision outranks four newspapers reporting that it did.
+- **A ticker that does not answer is named too.** A movers table that
+  silently shrinks to whatever worked is a table that lies by omission.
 
 [More →](digest/)
 
@@ -124,6 +135,13 @@ HTML page were *parsing as valid XML with zero items* — indistinguishable from
 feed having a quiet week. The parser now requires a `<rss>`, `<feed>` or `<RDF>`
 root, and `--check-feeds` probes every URL so a dead one gets replaced with a
 URL observed to work rather than with another guess.
+
+**Stooq answers its rate limit with HTTP 200 and a line of prose.** Which
+would have parsed as a week where every stock was flat — the same failure
+shape as the HTML-served-as-a-feed bug above, in a different tool, found
+only because that one had already happened. `parse_history` returns `None`
+for a body with no CSV header and `[]` for a real but empty window, and the
+two are tested apart.
 
 **The triage engine shipped a row that contradicted itself**, saying *not
 actionable* in the reason and *pull it up and review it* in the recommendation.

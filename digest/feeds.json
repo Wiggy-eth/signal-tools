@@ -5,6 +5,82 @@
   "max_per_source_per_topic": 2,
   "max_items_per_feed": 30,
   "max_rest_shown": 40,
+  "top_stories": 3,
+  "markets": {
+    "window_days": 7,
+    "show_each_way": 3,
+    "_note": "Stooq symbols. US tickers take .us; indices take a ^ prefix. A ticker that does not answer is named in the email, never dropped \u2014 see digest/markets.py.",
+    "watchlist": [
+      {
+        "symbol": "^spx",
+        "label": "S&P 500"
+      },
+      {
+        "symbol": "^ndq",
+        "label": "Nasdaq 100"
+      },
+      {
+        "symbol": "^tsx",
+        "label": "TSX Composite"
+      },
+      {
+        "symbol": "nvda.us",
+        "label": "NVIDIA"
+      },
+      {
+        "symbol": "msft.us",
+        "label": "Microsoft"
+      },
+      {
+        "symbol": "googl.us",
+        "label": "Alphabet"
+      },
+      {
+        "symbol": "aapl.us",
+        "label": "Apple"
+      },
+      {
+        "symbol": "amd.us",
+        "label": "AMD"
+      },
+      {
+        "symbol": "tsla.us",
+        "label": "Tesla"
+      },
+      {
+        "symbol": "iot.us",
+        "label": "Samsara"
+      },
+      {
+        "symbol": "trmb.us",
+        "label": "Trimble"
+      },
+      {
+        "symbol": "jpm.us",
+        "label": "JPMorgan"
+      },
+      {
+        "symbol": "ry.us",
+        "label": "RBC"
+      },
+      {
+        "symbol": "td.us",
+        "label": "TD"
+      },
+      {
+        "symbol": "xom.us",
+        "label": "Exxon"
+      },
+      {
+        "symbol": "fslr.us",
+        "label": "First Solar"
+      },
+      {
+        "symbol": "nee.us",
+        "label": "NextEra"
+      }
+    ]
+  },
   "topics": {
     "financial": {
       "label": "Financial"
