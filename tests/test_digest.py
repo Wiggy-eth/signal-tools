@@ -304,6 +304,75 @@ class TestCaps(unittest.TestCase):
         self.assertIn("2 feeds are known-shut", md)
 
 
+class TestEntities(unittest.TestCase):
+    """A Fed headline arrived as "FedNow&reg; Service" and stayed that way all
+    the way into the email, because entities were decoded by hand from a list
+    of five."""
+
+    def test_named_entities_decode(self):
+        self.assertEqual(ss._strip_tags("caf&eacute;"), "café")
+        self.assertEqual(ss._strip_tags("FedNow&reg;"), "FedNow®")
+        self.assertEqual(ss._strip_tags("20&ndash;30"), "20–30")
+
+    def test_double_encoded_entities_decode(self):
+        # Feeds do this constantly: &amp;reg; has to survive two passes.
+        self.assertEqual(ss._strip_tags("FedNow&amp;reg; Service"), "FedNow® Service")
+
+    def test_it_stops_at_two_passes(self):
+        # A third pass would turn text genuinely ABOUT an entity into the
+        # character, which is a different kind of wrong.
+        self.assertEqual(ss._strip_tags("write &amp;amp;reg; to get it"),
+                         "write &reg; to get it")
+
+    def test_tags_still_come_out(self):
+        self.assertEqual(ss._strip_tags("<p>hello <b>there</b></p>"), "hello there")
+
+    def test_an_escaped_tag_is_text_not_a_tag(self):
+        self.assertEqual(ss._strip_tags("a &lt;b&gt; tag"), "a <b> tag")
+
+
+class TestEmailHtml(unittest.TestCase):
+    """The digest is markdown and the reader is a mail client. A reader seeing
+    a literal <sub> tag is reading the plumbing."""
+
+    SAMPLE = ("# Digest — today\n\n**3 items.**\n\n---\n\n## Financial\n\n"
+              "### A headline\n\n`9/12` · Some Feed · 1.2d old\n\n> A summary.\n\n"
+              "<sub>recency 3/3 · source 3/3</sub>\n\n[Read it](https://example.com/x)\n\n"
+              "## Everything else\n\n<details><summary>40 more</summary>\n\n"
+              "- `2/12` [Minor thing](https://example.com/y) — Feed\n\n</details>\n\n"
+              "| Feed | Topic |\n|---|---|\n| Some Feed | financial |\n")
+
+    def setUp(self):
+        self.html = ss.to_html(self.SAMPLE)
+
+    def test_no_raw_markdown_or_tags_survive(self):
+        for leak in ("<sub>", "&lt;sub&gt;", "<details>", "<summary>", "**", "### ", "`9/12`"):
+            self.assertNotIn(leak, self.html, f"{leak!r} leaked into the email")
+
+    def test_links_become_links(self):
+        self.assertIn('<a href="https://example.com/x">Read it</a>', self.html)
+
+    def test_headings_and_quotes_survive_as_structure(self):
+        self.assertIn("<h1", self.html)
+        self.assertIn("<h3", self.html)
+        self.assertIn("<blockquote", self.html)
+
+    def test_the_feed_table_is_left_in_the_repo(self):
+        self.assertNotIn("<table", self.html)
+        self.assertNotIn("|---|", self.html)
+
+    def test_a_headline_with_angle_brackets_cannot_inject_markup(self):
+        out = ss.to_html("### A <script>alert(1)</script> headline")
+        self.assertNotIn("<script>", out)
+        self.assertIn("&lt;script&gt;", out)
+
+    def test_the_plain_text_fallback_drops_the_plumbing(self):
+        text = ss.to_text(self.SAMPLE)
+        for leak in ("<sub>", "</sub>", "<details>", "<summary>"):
+            self.assertNotIn(leak, text)
+        self.assertIn("A headline", text)
+
+
 class TestEmail(unittest.TestCase):
     """`--email` called a function that did not exist.
 
@@ -315,7 +384,8 @@ class TestEmail(unittest.TestCase):
 
     def setUp(self):
         self._env = {k: os.environ.get(k) for k in
-                     ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "DIGEST_TO")}
+                     ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "DIGEST_TO",
+                      "RESEND_API_KEY", "DIGEST_FROM")}
         for k in self._env:
             os.environ.pop(k, None)
 
@@ -325,6 +395,78 @@ class TestEmail(unittest.TestCase):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+    def test_resend_wins_when_both_are_configured(self):
+        os.environ.update({"RESEND_API_KEY": "re_test", "DIGEST_TO": "me@example.com",
+                           "SMTP_HOST": "smtp.example.com"})
+        calls = []
+        real_open = ss.urllib.request.urlopen
+
+        class Resp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"{}"
+
+        def fake(req, timeout=None):
+            calls.append(req)
+            return Resp()
+
+        ss.urllib.request.urlopen = fake
+        try:
+            self.assertTrue(ss.send_email("Digest — x", "# Digest\n\nbody"))
+        finally:
+            ss.urllib.request.urlopen = real_open
+        self.assertEqual(len(calls), 1, "should not also try SMTP")
+        req = calls[0]
+        self.assertEqual(req.full_url, "https://api.resend.com/emails")
+        sent = json.loads(req.data.decode())
+        self.assertEqual(sent["to"], ["me@example.com"])
+        self.assertIn("<h1", sent["html"])
+        self.assertIn("body", sent["text"])
+
+    def test_the_api_key_is_sent_as_a_header_and_never_in_the_body(self):
+        os.environ.update({"RESEND_API_KEY": "re_secret", "DIGEST_TO": "me@example.com"})
+        seen = {}
+        real_open = ss.urllib.request.urlopen
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"{}"
+
+        def fake(req, timeout=None):
+            seen["auth"] = req.get_header("Authorization")
+            seen["body"] = req.data.decode()
+            return Resp()
+
+        ss.urllib.request.urlopen = fake
+        try:
+            ss.send_email("subject", "body")
+        finally:
+            ss.urllib.request.urlopen = real_open
+        self.assertEqual(seen["auth"], "Bearer re_secret")
+        self.assertNotIn("re_secret", seen["body"])
+
+    def test_resend_without_a_recipient_is_a_skip_not_a_crash(self):
+        os.environ["RESEND_API_KEY"] = "re_test"
+        self.assertFalse(ss.send_email("subject", "body"))
+
+    def test_a_403_from_the_shared_sender_is_explained_not_dumped(self):
+        os.environ.update({"RESEND_API_KEY": "re_test", "DIGEST_TO": "someone@else.com"})
+        real_open = ss.urllib.request.urlopen
+        import io
+
+        def fake(req, timeout=None):
+            raise ss.urllib.error.HTTPError(
+                req.full_url, 403, "Forbidden", {},
+                io.BytesIO(b'{"message":"You can only send testing emails to your own address"}'))
+
+        ss.urllib.request.urlopen = fake
+        try:
+            self.assertFalse(ss.send_email("subject", "body"))
+        finally:
+            ss.urllib.request.urlopen = real_open
 
     def test_the_function_the_cli_calls_exists_and_is_callable(self):
         self.assertTrue(callable(getattr(ss, "send_email", None)),

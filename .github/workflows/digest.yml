@@ -50,6 +50,8 @@ jobs:
       - name: Build the digest
         if: ${{ !inputs.dry_run && !inputs.check_feeds }}
         env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM: ${{ secrets.DIGEST_FROM }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
@@ -57,11 +59,11 @@ jobs:
           DIGEST_TO: ${{ secrets.DIGEST_TO }}
         run: |
           # Email only if it has somewhere to send to, so a fresh fork works
-          # with nothing configured.
-          if [ -n "$SMTP_HOST" ] && [ -n "$DIGEST_TO" ]; then
+          # with nothing configured. Either route will do.
+          if [ -n "$DIGEST_TO" ] && { [ -n "$RESEND_API_KEY" ] || [ -n "$SMTP_HOST" ]; }; then
             python3 digest/digest.py --email
           else
-            echo "No SMTP secrets set — building the digest without sending it."
+            echo "No email secrets set — building the digest without sending it."
             python3 digest/digest.py
           fi
 

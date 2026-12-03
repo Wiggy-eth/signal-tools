@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import html
 import json
 import os
 import re
@@ -106,10 +107,18 @@ def first(kids: dict, *names: str):
 
 
 def _strip_tags(s: str) -> str:
+    """Tags out, entities decoded, whitespace collapsed.
+
+    Decoding by hand missed everything outside a list of five, so a Federal
+    Reserve headline arrived as "FedNow&reg; Service" and stayed that way into
+    the email. Feeds also double-encode: &amp;reg; has to become &reg; and then
+    ®, which is why this unescapes twice and no further — a third pass would
+    start turning text that is genuinely about an entity into the character.
+    """
     s = re.sub(r"<[^>]+>", " ", s)
-    s = (s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-          .replace("&quot;", '"').replace("&#39;", "'").replace("&nbsp;", " "))
-    return re.sub(r"\s+", " ", s).strip()
+    once = html.unescape(s)
+    s = html.unescape(once) if "&" in once else once
+    return re.sub(r"\s+", " ", s.replace("\xa0", " ")).strip()
 
 
 def parse_date(raw: str) -> dt.datetime | None:
@@ -426,18 +435,136 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
 
 # -------------------------------------------------------------------- email
 
+# The digest is written in markdown and read in a mail client, and the two do
+# not get on: a reader seeing a literal <sub> tag or a row of hashes is reading
+# the plumbing. Small on purpose — it handles what render() actually emits and
+# nothing else, because a general markdown parser is a dependency and a whole
+# class of bugs for a document whose author is the function upstairs.
+def to_html(md: str) -> str:
+    def esc(t: str) -> str:
+        return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    out, in_details = [], False
+    for raw in md.splitlines():
+        line = raw.rstrip()
+        if line.startswith("<details>"):
+            in_details = True
+            out.append('<p style="color:#767676;font-size:13px">'
+                       "Everything below the threshold is in the repository.</p>")
+            continue
+        if line.startswith("</details>"):
+            in_details = False
+            continue
+        if in_details or line.startswith("<summary>"):
+            continue
+        if not line:
+            continue
+        if line == "---":
+            out.append('<hr style="border:none;border-top:1px solid #ddd;margin:28px 0">')
+            continue
+
+        # Inline, in order: code, links, bold, the <sub> wrapper render() uses.
+        def inline(t: str) -> str:
+            t = esc(t)
+            t = re.sub(r"&lt;sub&gt;(.*?)&lt;/sub&gt;",
+                       r'<span style="color:#767676;font-size:12px">\1</span>', t)
+            t = re.sub(r"&lt;code&gt;(.*?)&lt;/code&gt;", r"<code>\1</code>", t)
+            t = re.sub(r"`([^`]+)`", r'<code style="background:#f3f3f3;padding:1px 4px">\1</code>', t)
+            t = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', t)
+            t = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", t)
+            t = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", t)
+            return t
+
+        if line.startswith("### "):
+            out.append(f'<h3 style="margin:22px 0 4px;font-size:17px;line-height:1.3">{inline(line[4:])}</h3>')
+        elif line.startswith("## "):
+            out.append('<h2 style="margin:34px 0 10px;font-size:13px;letter-spacing:.1em;'
+                       f'text-transform:uppercase;color:#c4740b">{inline(line[3:])}</h2>')
+        elif line.startswith("# "):
+            out.append(f'<h1 style="margin:0 0 12px;font-size:26px">{inline(line[2:])}</h1>')
+        elif line.startswith("> "):
+            out.append('<blockquote style="margin:8px 0;padding:0 0 0 12px;'
+                       f'border-left:2px solid #ddd;color:#444">{inline(line[2:])}</blockquote>')
+        elif line.startswith("| ") or set(line) <= set("|-: "):
+            continue  # the feed table belongs in the repo, not in the email
+        elif line.startswith("- "):
+            out.append(f'<p style="margin:4px 0">• {inline(line[2:])}</p>')
+        else:
+            out.append(f'<p style="margin:8px 0">{inline(line)}</p>')
+
+    return ('<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,'
+            'Arial,sans-serif;line-height:1.55;color:#1a1a1a;max-width:640px;margin:0 auto;'
+            'padding:24px 16px">' + "\n".join(out) + "</div>")
+
+
+def to_text(md: str) -> str:
+    """Plain-text fallback: the markdown with its HTML plumbing taken out."""
+    text = re.sub(r"</?(?:details|summary|sub|code)>", "", md)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
+def send_via_resend(subject: str, body: str) -> bool:
+    """Send through Resend's HTTP API.
+
+    This exists because app passwords need 2-Step Verification on the Google
+    account, and that page simply is not offered to every account. An API key
+    also grants less: it sends mail and nothing else, and deleting it touches
+    nothing you own elsewhere.
+    """
+    key, to = os.environ["RESEND_API_KEY"], os.environ.get("DIGEST_TO")
+    if not to:
+        print("email: RESEND_API_KEY is set but DIGEST_TO is not — skipped. "
+              "The digest is still written and committed.")
+        return False
+
+    sender = os.environ.get("DIGEST_FROM", "onboarding@resend.dev")
+    payload = json.dumps({"from": sender, "to": [to], "subject": subject,
+                          "html": to_html(body), "text": to_text(body)}).encode()
+    req = urllib.request.Request(
+        "https://api.resend.com/emails", data=payload, method="POST",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = json.loads(e.read().decode()).get("message", "")
+        except Exception:
+            pass
+        if e.code == 403 and sender.endswith("@resend.dev"):
+            print("email: Resend refused this recipient. The shared resend.dev sender can "
+                  f"only send to the address your Resend account is registered under, and "
+                  f"DIGEST_TO is {to}. Either make those match, or verify a domain and set "
+                  "DIGEST_FROM to an address on it.", file=sys.stderr)
+        else:
+            print(f"email: Resend returned HTTP {e.code}. {detail}", file=sys.stderr)
+        return False
+    except (urllib.error.URLError, OSError) as e:
+        print(f"email: not sent — {type(e).__name__}: {e}", file=sys.stderr)
+        return False
+
+    print(f"email: sent to {to} via Resend")
+    return True
+
+
 def send_email(subject: str, body: str) -> bool:
     """Send the digest, or say clearly why it did not.
 
-    Everything here is optional. With no SMTP_HOST or DIGEST_TO it skips and
-    says so; the digest is still written and committed either way. Auth is
-    also optional, because a relay on your own network may not want any — but
-    Gmail and every other hosted provider does, and will refuse the connection
-    without it.
+    Two routes, because neither suits everyone. Resend wants an API key and no
+    mail account at all; SMTP wants a mailbox you can log into, which on Gmail
+    means an app password, which means 2-Step Verification, which is not
+    offered to every account.
+
+    All of it is optional. With nothing configured this skips and says so, and
+    the digest is still written and committed either way.
     """
+    if os.environ.get("RESEND_API_KEY"):
+        return send_via_resend(subject, body)
+
     host, to = os.environ.get("SMTP_HOST"), os.environ.get("DIGEST_TO")
     if not host or not to:
-        print("email: SMTP_HOST or DIGEST_TO not set — skipped. "
+        print("email: no RESEND_API_KEY, and no SMTP_HOST/DIGEST_TO either — skipped. "
               "The digest is still written and committed.")
         return False
 

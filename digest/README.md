@@ -97,11 +97,32 @@ a known gap and a gap you have written down is not the same as one you forgot.
 
 ## Email
 
-Set five repository secrets and the Monday workflow sends it:
+All of this is optional. With nothing set the workflow still runs and still
+commits the digest to `archive/` — it just does not send it.
 
-All five are optional. With none of them set the workflow still runs and still
-commits the digest — it just does not send it. `SMTP_PASS` is only required if
-your server wants a login, which every hosted provider does.
+Two routes, because neither suits everyone.
+
+### Resend (no mail account needed)
+
+| Secret | Value |
+|---|---|
+| `RESEND_API_KEY` | from [resend.com](https://resend.com) |
+| `DIGEST_TO` | where to send it |
+| `DIGEST_FROM` | optional; defaults to `onboarding@resend.dev` |
+
+The default sender is Resend's shared test address, which **can only send to
+the address your Resend account is registered under**. That is fine if you are
+mailing yourself. To send anywhere else, verify a domain and set `DIGEST_FROM`
+to an address on it. A 403 for this reason says so in the log rather than
+printing a status code.
+
+Use this route if `myaccount.google.com/apppasswords` tells you the setting is
+not available for your account — Google only offers app passwords once
+2-Step Verification is on, and not to every account even then. An API key also
+grants strictly less: it sends mail and nothing else, and deleting it touches
+nothing else you own.
+
+### SMTP
 
 | Secret | Example |
 |---|---|
@@ -111,12 +132,29 @@ your server wants a login, which every hosted provider does.
 | `SMTP_PASS` | **an app password, never your account password** |
 | `DIGEST_TO` | where to send it |
 
-Without them the workflow still runs and commits the digest to `archive/`. It
-just does not send.
+`SMTP_PASS` is only needed if the server wants a login — a relay on your own
+network may not. Every hosted provider does, and Gmail will refuse the
+connection without one. A rejected login names that as the likely cause
+instead of printing a bare 535.
+
+`RESEND_API_KEY` wins if both are configured.
+
+### What the email looks like
+
+The digest is markdown and your mail client is not a markdown reader, so it is
+converted: headings, links and quotes survive, the per-item arithmetic becomes
+small grey text, and the feed table and the below-threshold list stay in the
+repository where they belong. A plain-text alternative goes in the same
+message for clients that want one.
+
+The converter is about sixty lines and handles exactly what `render()` emits,
+because a general markdown parser is a dependency and a whole class of bugs
+for a document whose author is the function upstairs. It escapes before it
+formats, so a headline containing `<script>` arrives as text.
 
 ## What the tests cover, and what they cannot
 
-51 tests: both feed formats, the window, cross-source dedupe, canonical-source
+66 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 
