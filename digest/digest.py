@@ -424,6 +424,57 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
     return "\n".join(L)
 
 
+# -------------------------------------------------------------------- email
+
+def send_email(subject: str, body: str) -> bool:
+    """Send the digest, or say clearly why it did not.
+
+    Everything here is optional. With no SMTP_HOST or DIGEST_TO it skips and
+    says so; the digest is still written and committed either way. Auth is
+    also optional, because a relay on your own network may not want any — but
+    Gmail and every other hosted provider does, and will refuse the connection
+    without it.
+    """
+    host, to = os.environ.get("SMTP_HOST"), os.environ.get("DIGEST_TO")
+    if not host or not to:
+        print("email: SMTP_HOST or DIGEST_TO not set — skipped. "
+              "The digest is still written and committed.")
+        return False
+
+    import smtplib
+    from email.message import EmailMessage
+
+    user, password = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
+    if user and not password:
+        print(f"email: SMTP_USER is set but SMTP_PASS is not, so {host} will almost "
+              "certainly refuse the connection. Trying anyway rather than guessing.",
+              file=sys.stderr)
+
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, user or to, to
+    msg.set_content(body)
+
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    try:
+        with smtplib.SMTP(host, port, timeout=30) as smtp:
+            smtp.starttls()
+            if user and password:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+    except smtplib.SMTPAuthenticationError as e:
+        # The single most common cause, worth naming instead of dumping a code.
+        print(f"email: {host} rejected the login ({e.smtp_code}). With Gmail this is "
+              "almost always a normal account password where an app password is "
+              "needed — see myaccount.google.com/apppasswords.", file=sys.stderr)
+        return False
+    except (smtplib.SMTPException, OSError) as e:
+        print(f"email: not sent — {type(e).__name__}: {e}", file=sys.stderr)
+        return False
+
+    print(f"email: sent to {to}")
+    return True
+
+
 # ----------------------------------------------------------------------- main
 
 def run(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[str, list[dict], list[str]]:

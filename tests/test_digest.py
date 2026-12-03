@@ -304,6 +304,110 @@ class TestCaps(unittest.TestCase):
         self.assertIn("2 feeds are known-shut", md)
 
 
+class TestEmail(unittest.TestCase):
+    """`--email` called a function that did not exist.
+
+    A rewrite of the renderer deleted send_email, because it sat between the
+    two functions being replaced, and nothing noticed for eight commits: no
+    test called it, and every CI run took the no-secrets branch, which skips
+    sending. The whole suite was green the entire time.
+    """
+
+    def setUp(self):
+        self._env = {k: os.environ.get(k) for k in
+                     ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "DIGEST_TO")}
+        for k in self._env:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_the_function_the_cli_calls_exists_and_is_callable(self):
+        self.assertTrue(callable(getattr(ss, "send_email", None)),
+                        "main() calls send_email; it has to exist")
+
+    def test_no_config_means_skipped_not_crashed(self):
+        self.assertFalse(ss.send_email("subject", "body"))
+
+    def test_host_without_a_recipient_is_also_a_skip(self):
+        os.environ["SMTP_HOST"] = "smtp.example.com"
+        self.assertFalse(ss.send_email("subject", "body"))
+
+    def test_a_refused_login_is_reported_not_raised(self):
+        import smtplib
+        os.environ.update({"SMTP_HOST": "smtp.example.com", "DIGEST_TO": "a@b.example",
+                           "SMTP_USER": "a@b.example", "SMTP_PASS": "wrong"})
+        real = smtplib.SMTP
+
+        class Refusing:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def starttls(self): pass
+            def send_message(self, m): raise AssertionError("must not send after a failed login")
+            def login(self, u, p):
+                raise smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted")
+
+        smtplib.SMTP = Refusing
+        try:
+            self.assertFalse(ss.send_email("subject", "body"))
+        finally:
+            smtplib.SMTP = real
+
+    def test_a_working_server_gets_the_digest(self):
+        import smtplib
+        os.environ.update({"SMTP_HOST": "smtp.example.com", "DIGEST_TO": "to@b.example",
+                           "SMTP_USER": "from@b.example", "SMTP_PASS": "app-password"})
+        sent = {}
+        real = smtplib.SMTP
+
+        class Working:
+            def __init__(self, host, port, timeout=None): sent["port"] = port
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def starttls(self): sent["tls"] = True
+            def login(self, u, p): sent["login"] = u
+            def send_message(self, m):
+                sent["to"] = m["To"]
+                sent["from"] = m["From"]
+                sent["body"] = m.get_content()
+
+        smtplib.SMTP = Working
+        try:
+            self.assertTrue(ss.send_email("Digest — 2026-12-03", "# Digest\n\nbody"))
+        finally:
+            smtplib.SMTP = real
+        self.assertEqual(sent["to"], "to@b.example")
+        self.assertEqual(sent["from"], "from@b.example")
+        self.assertEqual(sent["port"], 587)
+        self.assertTrue(sent["tls"], "credentials must not cross the wire in the clear")
+        self.assertIn("# Digest", sent["body"])
+
+    def test_auth_is_skipped_when_there_is_nothing_to_authenticate_with(self):
+        # A relay on your own network may not want a login at all.
+        import smtplib
+        os.environ.update({"SMTP_HOST": "relay.internal", "DIGEST_TO": "to@b.example"})
+        real = smtplib.SMTP
+
+        class NoAuth:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def starttls(self): pass
+            def login(self, u, p): raise AssertionError("should not try to log in")
+            def send_message(self, m): pass
+
+        smtplib.SMTP = NoAuth
+        try:
+            self.assertTrue(ss.send_email("subject", "body"))
+        finally:
+            smtplib.SMTP = real
+
+
 class TestRetry(unittest.TestCase):
     """A 403 means the same thing twice. A timeout does not."""
 

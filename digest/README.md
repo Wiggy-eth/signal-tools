@@ -99,6 +99,10 @@ a known gap and a gap you have written down is not the same as one you forgot.
 
 Set five repository secrets and the Monday workflow sends it:
 
+All five are optional. With none of them set the workflow still runs and still
+commits the digest — it just does not send it. `SMTP_PASS` is only required if
+your server wants a login, which every hosted provider does.
+
 | Secret | Example |
 |---|---|
 | `SMTP_HOST` | `smtp.gmail.com` |
@@ -112,7 +116,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-45 tests: both feed formats, the window, cross-source dedupe, canonical-source
+51 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 
