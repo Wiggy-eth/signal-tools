@@ -1,11 +1,384 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>signal-tools</title>
-<meta http-equiv="refresh" content="0; url=triage/">
-<link rel="canonical" href="triage/">
-<style>body{font-family:system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem;line-height:1.6}</style>
-</head><body>
-<p>The live tool is <a href="triage/">triage</a>. Redirecting…</p>
-<p>Source: <a href="https://github.com/Wiggy-eth/signal-tools">github.com/Wiggy-eth/signal-tools</a></p>
-</body></html>
+<title>Signal digest</title>
+<meta name="description" content="A weekly read of 24 feeds across finance, politics, environment and technology, ranked on four things it can count.">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{
+  --bg:#fcfcfb; --panel:#fff; --ink:#15150f; --mute:#6c6c63; --line:#e4e2db;
+  --accent:#b3680a; --up:#1f7a46; --down:#b3261e; --chip:#f3f1ea;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px -16px rgba(0,0,0,.25);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121310; --panel:#1a1b17; --ink:#eceade; --mute:#9d9c90; --line:#2d2e28;
+    --accent:#e0a048; --up:#5fc98b; --down:#f08a80; --chip:#23241f;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.8);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  padding-bottom:4rem;
+}
+a{color:inherit}
+.wrap{max-width:52rem;margin:0 auto;padding:0 16px}
+
+/* ---------------------------------------------------------------- header */
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:baseline;padding:1.4rem 0 .9rem}
+h1{font-size:1.35rem;margin:0;letter-spacing:-.01em}
+.when{color:var(--mute);font-size:.85rem}
+.brand nav{margin-left:auto;display:flex;gap:.9rem;font-size:.85rem;align-items:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.brand nav a{color:var(--mute);text-decoration:none;border-bottom:1px solid transparent}
+.brand nav a:hover,.brand nav a:focus-visible{color:var(--ink);border-bottom-color:var(--accent)}
+
+/* --------------------------------------------------------------- markets */
+.markets{display:flex;gap:.5rem;overflow-x:auto;padding:.1rem 0 1rem;scrollbar-width:thin}
+.tick{
+  flex:0 0 auto;background:var(--chip);border:1px solid var(--line);border-radius:10px;
+  padding:.45rem .6rem;min-width:7.5rem;
+}
+.tick b{display:block;font-size:.78rem;font-weight:600;color:var(--mute)}
+.tick .pct{font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}
+.tick .px{font-size:.7rem;color:var(--mute);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)}
+
+/* --------------------------------------------------------------- controls */
+.controls{position:sticky;top:0;z-index:5;background:var(--bg);
+  border-bottom:1px solid var(--line);padding:.7rem 0}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+input[type=search]{
+  flex:1 1 12rem;min-width:0;font:inherit;font-size:.92rem;padding:.5rem .7rem;
+  border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);
+}
+input[type=search]:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:.35rem;overflow-x:auto;padding-top:.5rem;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+button{font:inherit;cursor:pointer}
+.tab,.toggle{
+  flex:0 0 auto;background:var(--panel);color:var(--mute);border:1px solid var(--line);
+  border-radius:999px;padding:.35rem .75rem;font-size:.85rem;white-space:nowrap;
+}
+.tab[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+@media (prefers-color-scheme:dark){.tab[aria-pressed=true]{color:#15150f}}
+.tab .n{opacity:.7;font-variant-numeric:tabular-nums}
+.toggle[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+
+/* ----------------------------------------------------------------- items */
+main{padding-top:1.2rem}
+.lede{color:var(--mute);font-size:.85rem;margin:0 0 1rem}
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:.95rem 1rem;margin-bottom:.7rem;box-shadow:var(--shadow);
+}
+.card.below{opacity:.72}
+.card h2{font-size:1.02rem;line-height:1.35;margin:0 0 .35rem;font-weight:650}
+.card h2 a{text-decoration:none;background-image:linear-gradient(var(--accent),var(--accent));
+  background-size:100% 1px;background-repeat:no-repeat;background-position:0 100%;padding-bottom:1px}
+.card h2 a:hover,.card h2 a:focus-visible{background-size:100% 2px}
+.meta{display:flex;flex-wrap:wrap;gap:.3rem .55rem;align-items:center;
+  color:var(--mute);font-size:.8rem}
+.dot::before{content:"·";margin-right:.55rem}
+.sum{margin:.5rem 0 0;color:var(--mute);font-size:.88rem}
+.pill{
+  background:var(--chip);border:1px solid var(--line);border-radius:999px;
+  padding:.1rem .5rem;font-size:.76rem;font-weight:700;font-variant-numeric:tabular-nums;
+  color:var(--ink);display:inline-flex;align-items:center;gap:.3rem;
+}
+.pill:hover{border-color:var(--accent)}
+.pill .car{font-weight:400;font-size:.65rem;color:var(--mute);transition:transform .15s}
+.pill[aria-expanded=true]{border-color:var(--accent)}
+.pill[aria-expanded=true] .car{transform:rotate(180deg)}
+.why{margin-top:.6rem;border-top:1px dashed var(--line);padding-top:.55rem;font-size:.8rem}
+.why[hidden]{display:none}
+.bar{display:grid;grid-template-columns:5.2rem 4.5rem 1fr;gap:.5rem;align-items:center;margin:.2rem 0}
+.bar i{font-style:normal;color:var(--mute)}
+.track{height:5px;background:var(--chip);border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--accent)}
+.kw{color:var(--mute)}
+.empty{color:var(--mute);text-align:center;padding:3rem 1rem}
+
+/* ---------------------------------------------------------------- footer */
+footer{margin-top:2.5rem;border-top:1px solid var(--line);padding-top:1.2rem;
+  color:var(--mute);font-size:.82rem}
+footer h3{font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent);margin:1.3rem 0 .4rem}
+footer code{background:var(--chip);padding:1px 4px;border-radius:4px}
+select{font:inherit;font-size:.85rem;padding:.3rem .4rem;border:1px solid var(--line);
+  border-radius:8px;background:var(--panel);color:var(--ink)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <h1>Signal digest</h1>
+      <span class="when" id="when">loading…</span>
+      <nav>
+        <label class="pick" hidden id="pickwrap">
+          <span class="sr">Edition</span>
+          <select id="pick"></select>
+        </label>
+        <a href="triage/">triage</a>
+        <a href="https://github.com/Wiggy-eth/signal-tools">source</a>
+      </nav>
+    </div>
+    <div class="markets" id="markets" aria-label="Watchlist, week to date"></div>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="wrap">
+    <div class="row">
+      <input type="search" id="q" placeholder="Search headlines, sources…" aria-label="Search">
+      <button class="toggle" id="sort" aria-pressed="false">Sort: score</button>
+      <button class="toggle" id="rest" aria-pressed="false">Below threshold</button>
+    </div>
+    <div class="tabs" id="tabs" role="group" aria-label="Filter by topic"></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <p class="lede" id="lede"></p>
+  <div id="list"></div>
+</main>
+
+<footer class="wrap">
+  <div id="foot"></div>
+  <h3>How this is ranked</h3>
+  <p>Four things, all of them shown on every item: how recent it is, how close
+  the source is to the thing itself, how many of the configured keywords it hit,
+  and how many independent outlets carried it. Three points each, twelve in all.
+  That is the whole ranking — a reading order, not an opinion. Nothing here
+  tries to tell you what is interesting, and the market numbers are a
+  thermometer, not advice.</p>
+  <p>Built by <code>digest/digest.py</code>. <span id="gen"></span></p>
+</footer>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const el = (t, c, txt) => { const n = document.createElement(t);
+  if (c) n.className = c; if (txt != null) n.textContent = txt; return n; };
+const PARTS = [["recency","Recency"],["source","Source"],["keywords","Keywords"],["spread","Spread"]];
+
+let DATA = null, state = { topic: "all", q: "", sort: "score", rest: false };
+
+function pct(n){ return (n > 0 ? "+" : "") + n.toFixed(1) + "%"; }
+function age(d){ return d == null ? "undated" : d < 1 ? "today" : Math.round(d) + "d"; }
+function words(s){ return (s || "").replace(/_/g, " "); }
+
+/* ------------------------------------------------------------- rendering */
+function markets(m){
+  const box = $("#markets");
+  box.replaceChildren();
+  if (!m || !m.moves || !m.moves.length) { box.hidden = true; return; }
+  // Best and worst first — the middle of a watchlist is rarely the news.
+  const sorted = m.moves.slice().sort((a, b) => b.pct - a.pct);
+  const show = sorted.length > 8
+    ? sorted.slice(0, 4).concat(sorted.slice(-4)) : sorted;
+  for (const mv of show){
+    const t = el("div", "tick");
+    t.append(el("b", null, mv.label));
+    t.append(el("div", "pct " + (mv.pct > 0 ? "up" : mv.pct < 0 ? "down" : ""), pct(mv.pct)));
+    t.append(el("div", "px", mv.first.toLocaleString(undefined,{minimumFractionDigits:2,
+      maximumFractionDigits:2}) + " → " + mv.last.toLocaleString(undefined,
+      {minimumFractionDigits:2,maximumFractionDigits:2})));
+    t.title = mv.label + " · close " + mv.first_on + " → " + mv.last_on;
+    box.append(t);
+  }
+}
+
+function tabs(){
+  const box = $("#tabs");
+  box.replaceChildren();
+  const counts = { all: 0 };
+  for (const s of DATA.signals){
+    if (!state.rest && !s.above) continue;
+    counts.all++;
+    counts[s.topic] = (counts[s.topic] || 0) + 1;
+  }
+  const defs = [{ key:"all", label:"All" }].concat(DATA.topics);
+  for (const d of defs){
+    const b = el("button", "tab");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(state.topic === d.key));
+    b.append(document.createTextNode(d.label + " "));
+    b.append(el("span", "n", String(counts[d.key] || 0)));
+    b.onclick = () => { state.topic = d.key; draw(); };
+    box.append(b);
+  }
+}
+
+function card(s){
+  const c = el("article", "card" + (s.above ? "" : " below"));
+  const h = el("h2");
+  if (s.url){ const a = el("a", null, s.title); a.href = s.url;
+    a.rel = "noopener"; h.append(a); } else h.append(document.createTextNode(s.title));
+  c.append(h);
+
+  const meta = el("div", "meta");
+  const pill = el("button", "pill", s.score + "/" + DATA.max_score);
+  pill.append(el("span", "car", "\u25be"));
+  pill.type = "button";
+  pill.setAttribute("aria-expanded", "false");
+  pill.title = "Show how this was scored";
+  pill.setAttribute("aria-label", "Score " + s.score + " of " + DATA.max_score +
+    ". Show how it was scored.");
+  meta.append(pill);
+  const topic = (DATA.topics.find((t) => t.key === s.topic) || {}).label || s.topic;
+  for (const bit of [s.source, age(s.age_days), topic]) meta.append(el("span", "dot", bit));
+  if (!s.above) meta.append(el("span", "dot", "below threshold"));
+  c.append(meta);
+
+  if (s.summary) c.append(el("p", "sum", s.summary.slice(0, 240)));
+
+  const why = el("div", "why"); why.hidden = true;
+  for (const [key, label] of PARTS){
+    const v = s.parts[key];
+    const row = el("div", "bar");
+    row.append(el("i", null, label));
+    row.append(el("span", null, v + "/3"));
+    const track = el("div", "track"); const fill = el("div", "fill");
+    fill.style.width = (v / 3 * 100) + "%"; track.append(fill); row.append(track);
+    why.append(row);
+  }
+  const notes = [];
+  if (s.keywords.length) notes.push("matched " + s.keywords.map(words).join(", "));
+  if (s.also_in.length) notes.push("also carried by " + s.also_in.join(", "));
+  notes.push(s.source_class.replace(/_/g, " ") + " source");
+  why.append(el("p", "kw", notes.join(" · ")));
+  c.append(why);
+
+  pill.onclick = () => {
+    why.hidden = !why.hidden;
+    pill.setAttribute("aria-expanded", String(!why.hidden));
+  };
+  return c;
+}
+
+function draw(){
+  tabs();
+  const q = state.q.trim().toLowerCase();
+  let rows = DATA.signals.filter((s) => {
+    if (!state.rest && !s.above) return false;
+    if (state.topic !== "all" && s.topic !== state.topic) return false;
+    if (!q) return true;
+    return (s.title + " " + s.source + " " + (s.summary || "")).toLowerCase().includes(q);
+  });
+  rows = rows.slice().sort(state.sort === "score"
+    ? (a, b) => b.score - a.score
+    : (a, b) => (b.published || "").localeCompare(a.published || ""));
+
+  const list = $("#list");
+  list.replaceChildren();
+  if (!rows.length){
+    list.append(el("p", "empty", q ? "Nothing matches “" + state.q + "”."
+      : "Nothing here. A quiet week is allowed to look quiet."));
+  } else {
+    for (const s of rows) list.append(card(s));
+  }
+  const c = DATA.counts;
+  $("#lede").textContent = rows.length + " shown · " + c.seen + " items from " +
+    c.feeds + " feeds, " + c.deduped + " after collapsing duplicates, " +
+    c.eligible + " above the threshold of " + DATA.threshold + "/" + DATA.max_score + ".";
+}
+
+function footer(){
+  const f = $("#foot");
+  f.replaceChildren();
+  const tally = DATA.keyword_tally || [];
+  if (tally.length){
+    f.append(el("h3", null, "Recurring this week"));
+    f.append(el("p", null, tally.slice(0, 8)
+      .map(([k, n]) => words(k) + " (" + n + ")").join(" · ")));
+  }
+  const m = DATA.markets;
+  if (DATA.broken.length || DATA.blocked.length || (m && m.failures.length)){
+    f.append(el("h3", null, "What did not answer"));
+    if (DATA.broken.length)
+      f.append(el("p", null, "Feeds this run: " + DATA.broken.join(", ") +
+        ". Reported, never substituted — a digest that quietly shrinks is worse " +
+        "than one that says what it missed."));
+    if (DATA.blocked.length)
+      f.append(el("p", null, "Known-shut, not attempted: " +
+        DATA.blocked.map((b) => b.name).join(", ") + "."));
+    if (m && m.failures.length)
+      f.append(el("p", null, "Tickers: " + m.failures.join(", ") + "."));
+  }
+}
+
+/* ----------------------------------------------------------------- boot */
+function editions(current){
+  // A week that has scrolled off "latest" is still on the site; without a
+  // picker it is only reachable by typing the filename.
+  return fetch("site/index.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((idx) => {
+      if (!idx || !idx.editions || idx.editions.length < 2) return;
+      const sel = $("#pick");
+      sel.replaceChildren();
+      for (const d of idx.editions){
+        const o = el("option", null, d);
+        o.value = d; if (d === current) o.selected = true;
+        sel.append(o);
+      }
+      $("#pickwrap").hidden = false;
+      sel.onchange = () => load("site/" + sel.value + ".json");
+    })
+    .catch(() => {});
+}
+
+function wire(){
+  $("#q").oninput = (e) => { state.q = e.target.value; draw(); };
+  const sort = $("#sort");
+  sort.onclick = () => {
+    state.sort = state.sort === "score" ? "new" : "score";
+    sort.textContent = "Sort: " + (state.sort === "score" ? "score" : "newest");
+    sort.setAttribute("aria-pressed", String(state.sort !== "score"));
+    draw();
+  };
+  const rest = $("#rest");
+  rest.onclick = () => {
+    state.rest = !state.rest;
+    rest.setAttribute("aria-pressed", String(state.rest));
+    draw();
+  };
+}
+
+let wired = false;
+function load(url){
+  return fetch(url, { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((d) => {
+      DATA = d;
+      const when = new Date(d.date + "T12:00:00Z");
+      $("#when").textContent = when.toLocaleDateString(undefined,
+        { weekday:"long", day:"numeric", month:"long", year:"numeric" }) +
+        " \u00b7 last " + d.window_days + " days";
+      $("#gen").textContent = "Generated " + d.generated_at.slice(0, 16).replace("T", " ") + " UTC.";
+      markets(d.markets);
+      if (!wired){ wire(); wired = true; }
+      draw();
+      footer();
+      return d.date;
+    })
+    .catch((e) => {
+      $("#when").textContent = "";
+      $("#list").replaceChildren(el("p", "empty",
+        "No digest data yet (" + e.message + "). The weekly run writes site/latest.json."));
+    });
+}
+
+load("site/latest.json").then((date) => { if (date) editions(date); });
+</script>
+</body>
+</html>

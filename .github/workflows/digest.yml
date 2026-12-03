@@ -87,6 +87,9 @@ jobs:
         if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
         run: |
           LATEST=$(ls -1 archive/*.md 2>/dev/null | grep -v README | tail -1)
+          if [ -f site/latest.json ]; then
+            python3 -c "import json,sys; d=json.load(open('site/latest.json')); c=d['counts']; m=d.get('markets'); print('### Site data'); print(); print('- %d of %d items above the threshold' % (c['eligible'], c['seen'])); print('- %d signals written for the page' % len(d['signals'])); print('- %d tickers answered, %d did not' % (len(m['moves']), len(m['failures'])) if m else '- no markets configured')" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -n "$LATEST" ]; then
             {
               echo "### $LATEST"
@@ -100,7 +103,7 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add archive/
+          git add archive/ site/
           if git diff --cached --quiet; then
             echo "Nothing new this run — not committing an empty change."
             exit 0

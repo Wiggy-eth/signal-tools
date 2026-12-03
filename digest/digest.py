@@ -530,6 +530,176 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
     return "\n".join(L)
 
 
+# --------------------------------------------------------------------- site
+
+# The email is the pointer; the page is the thing you read. A mail client
+# strips most of the CSS the renderer emits, so the layout that looks right
+# in a browser arrives flattened — which is exactly what happened. The page
+# has no such constraint, and it can filter, search and sort, which an email
+# cannot do at all.
+def to_json(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
+            total_seen: int, moves=None, market_fail=None) -> dict:
+    thr = cfg.get("surface_threshold", 5)
+    topics = cfg.get("topics", {})
+    eligible = [s for s in signals if s["score"] >= thr]
+
+    tally: dict[str, int] = {}
+    for sig in eligible:
+        for k in sig.get("keywords", []):
+            tally[k] = tally.get(k, 0) + 1
+
+    def one(s: dict) -> dict:
+        return {
+            "id": s.get("id"),
+            "title": s["title"],
+            "url": s["url"],
+            "summary": s["summary"],
+            "source": s["source"],
+            "source_class": s["source_class"],
+            "topic": s.get("topic", "other"),
+            "score": s["score"],
+            "parts": {
+                "recency": s["s_recency"],
+                "source": s["s_source"],
+                "keywords": s["s_keyword"],
+                "spread": s["s_repetition"],
+            },
+            "keywords": s.get("keywords", []),
+            "also_in": s.get("also_in", []),
+            "age_days": s.get("age_days"),
+            "published": s["published"].isoformat() if s.get("published") else None,
+            "above": s["score"] >= thr,
+        }
+
+    markets = None
+    if moves is not None:
+        markets = {
+            "span": ({"from": moves[0].first_on.isoformat(),
+                      "to": moves[0].last_on.isoformat()} if moves else None),
+            "moves": [{"symbol": m.symbol, "label": m.label, "pct": round(m.pct, 2),
+                       "first": m.first, "last": m.last,
+                       "first_on": m.first_on.isoformat(),
+                       "last_on": m.last_on.isoformat()} for m in moves],
+            "failures": market_fail or [],
+        }
+
+    return {
+        "date": f"{now:%Y-%m-%d}",
+        "generated_at": now.isoformat(),
+        "window_days": cfg.get("window_days", 7),
+        "threshold": thr,
+        "max_score": 12,
+        "counts": {"seen": total_seen, "deduped": len(signals),
+                   "eligible": len(eligible), "feeds": len(cfg["feeds"])},
+        "topics": [{"key": k, "label": v.get("label", k.title())}
+                   for k, v in topics.items()],
+        "keyword_tally": sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])),
+        "markets": markets,
+        # Every signal, above the threshold or not. The page decides what to
+        # show; hiding it here would mean a reader cannot ask "what did you
+        # leave out" without cloning the repo.
+        "signals": [one(s) for s in sorted(signals, key=lambda x: -x["score"])],
+        "broken": broken,
+        "blocked": [{"name": b["name"], "last_probed": b.get("last_probed")}
+                    for b in cfg.get("blocked", [])],
+    }
+
+
+def email_markdown(data: dict, cfg: dict) -> str:
+    """A short pointer, not the whole digest.
+
+    Mail clients strip most of the CSS the renderer emits, so the layout
+    that looks right in a browser arrives flattened — which is what the
+    full-length email actually did. What survives a mail client is a few
+    headlines, a few numbers and a link, so that is what gets sent. The
+    page is where the reading happens: it can filter, search and sort,
+    and an email cannot do any of those.
+    """
+    url = cfg.get("site_url")
+    topics = {t["key"]: t["label"] for t in data["topics"]}
+    L: list[str] = []
+    A = L.append
+
+    A(f"# Digest — {dt.date.fromisoformat(data['date']):%A %-d %B %Y}")
+    A("")
+    c = data["counts"]
+    A(f"<sub>{c['seen']} items from {c['feeds']} feeds · "
+      f"{c['eligible']} above the threshold</sub>")
+    A("")
+    if url:
+        A(f"**[Open the full digest →]({url})**")
+        A("")
+
+    markers = cfg.get("opinion_markers", [])
+    pool = [s for s in data["signals"] if s["above"]]
+    reported = [s for s in pool if not any(m in (s["url"] or "") for m in markers)]
+    seen: set = set()
+    top = []
+    for sig in (reported or pool):
+        if sig["topic"] in seen:
+            continue
+        seen.add(sig["topic"])
+        top.append(sig)
+    top = top[:cfg.get("top_stories", 4)]
+    if top:
+        A("## Top stories")
+        A("")
+        A("<sub>The highest scorer in each topic. The ranking counts; it "
+          "does not judge.</sub>")
+        A("")
+        for i, sig in enumerate(top, 1):
+            link = f"[{sig['title']}]({sig['url']})" if sig["url"] else sig["title"]
+            A(f"**{i}. {link}**")
+            A(f"<sub>{topics.get(sig['topic'], sig['topic'])} · {sig['source']} · "
+              f"{age_label(sig['age_days'])} · {sig['score']}/{data['max_score']}</sub>")
+            A("")
+
+    m = data.get("markets")
+    if m and m["moves"]:
+        n = (cfg.get("markets") or {}).get("show_each_way", 3)
+        A("## Markets")
+        A("")
+        if m["span"]:
+            A(f"<sub>Close on {dt.date.fromisoformat(m['span']['from']):%-d %b} → "
+              f"{dt.date.fromisoformat(m['span']['to']):%-d %b}</sub>")
+            A("")
+        ups = [x for x in m["moves"] if x["pct"] > 0][:n]
+        downs = [x for x in m["moves"] if x["pct"] < 0][-n:][::-1]
+        for label, rows, arrow in (("Up most", ups, "▲"), ("Down most", downs, "▼")):
+            if not rows:
+                continue
+            A(f"**{label}**")
+            A("")
+            for x in rows:
+                A(f"- {arrow} **{x['pct']:+.1f}%** {x['label']} "
+                  f"<sub>{x['first']:,.2f} → {x['last']:,.2f}</sub>")
+            A("")
+        if m["failures"]:
+            A(f"<sub>Did not answer: {', '.join(m['failures'])}.</sub>")
+            A("")
+
+    tally = data.get("keyword_tally") or []
+    if tally:
+        A("**Recurring this week** — "
+          + " · ".join(f"{k.replace('_', ' ')} ({n})" for k, n in tally[:6]))
+        A("")
+
+    rest = c["eligible"] - len(top)
+    if rest > 0 and url:
+        A(f"[{rest} more above the threshold, with search and filters →]({url})")
+        A("")
+    if data["broken"] or data["blocked"]:
+        bits = []
+        if data["broken"]:
+            bits.append(f"{len(data['broken'])} feed(s) did not answer")
+        if data["blocked"]:
+            bits.append(f"{len(data['blocked'])} known-shut")
+        A(f"<sub>{', '.join(bits)} — named on the site. Reported, never "
+          f"substituted.</sub>")
+        A("")
+    return "\n".join(L)
+
+
 # -------------------------------------------------------------------- email
 
 # The digest is written in markdown and read in a mail client, and the two do
@@ -707,8 +877,8 @@ def send_email(subject: str, body: str) -> bool:
 
 # ----------------------------------------------------------------------- main
 
-def run(cfg: dict, now: dt.datetime, fetcher=fetch,
-        market_fetcher=None) -> tuple[str, list[dict], list[str]]:
+def build(cfg: dict, now: dt.datetime, fetcher=fetch,
+          market_fetcher=None) -> tuple[str, list[dict], list[str], dict]:
     window = dt.timedelta(days=cfg.get("window_days", 10))
     raw: list[dict] = []
     broken: list[str] = []
@@ -740,6 +910,7 @@ def run(cfg: dict, now: dt.datetime, fetcher=fetch,
     signals = [score(s, now, cfg) for s in dedupe(raw)]
 
     market_lines: list[str] = []
+    moves, failed = None, None
     if cfg.get("markets", {}).get("watchlist"):
         moves, failed = markets.movers(cfg, now, market_fetcher or markets.fetch)
         for m in moves:
@@ -748,7 +919,16 @@ def run(cfg: dict, now: dt.datetime, fetcher=fetch,
             print(f"  DEAD  {f}", file=sys.stderr)
         market_lines = markets.render(moves, failed, cfg)
 
-    return render(signals, broken, cfg, now, len(raw), market_lines), signals, broken
+    md = render(signals, broken, cfg, now, len(raw), market_lines)
+    data = to_json(signals, broken, cfg, now, len(raw), moves, failed)
+    return md, signals, broken, data
+
+
+def run(cfg: dict, now: dt.datetime, fetcher=fetch,
+        market_fetcher=None) -> tuple[str, list[dict], list[str]]:
+    """The markdown view. build() is the whole result, site data included."""
+    md, signals, broken, _ = build(cfg, now, fetcher, market_fetcher)
+    return md, signals, broken
 
 
 def check_feeds(cfg: dict) -> int:
@@ -856,6 +1036,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "feeds.json"))
     ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(__file__), "..", "archive"))
+    ap.add_argument("--site-dir", default=os.path.join(os.path.dirname(__file__), "..", "site"))
     ap.add_argument("--email", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="print, write nothing")
     ap.add_argument("--check-feeds", action="store_true",
@@ -872,7 +1053,7 @@ def main() -> int:
         return check_markets(cfg)
 
     now = dt.datetime.now(dt.timezone.utc)
-    md, signals, broken = run(cfg, now)
+    md, signals, broken, data = build(cfg, now)
 
     if args.dry_run:
         print(md)
@@ -882,10 +1063,24 @@ def main() -> int:
     path = os.path.join(args.out_dir, f"{now:%Y-%m-%d}.md")
     with open(path, "w") as fh:
         fh.write(md)
+
+    # The page reads these. latest.json is what index.html loads on open;
+    # the dated copy is so an old week keeps working after a new one lands,
+    # and index.json is the archive picker.
+    os.makedirs(args.site_dir, exist_ok=True)
+    for name in (f"{now:%Y-%m-%d}.json", "latest.json"):
+        with open(os.path.join(args.site_dir, name), "w") as fh:
+            json.dump(data, fh, separators=(",", ":"))
+    dated = sorted(f[:-5] for f in os.listdir(args.site_dir)
+                   if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.json", f))
+    with open(os.path.join(args.site_dir, "index.json"), "w") as fh:
+        json.dump({"editions": list(reversed(dated))}, fh)
+
     print(f"\nwrote {path} — {len(signals)} signals, {len(broken)} feeds unreachable")
+    print(f"wrote {args.site_dir}/latest.json — {len(dated)} edition(s) on the site")
 
     if args.email:
-        send_email(f"Digest — {now:%Y-%m-%d}", md)
+        send_email(f"Digest — {now:%Y-%m-%d}", email_markdown(data, cfg))
     return 0
 
 

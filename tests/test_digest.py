@@ -9,6 +9,7 @@ what settles it.
 """
 import datetime as dt
 import json
+import json
 import os
 import sys
 import unittest
@@ -885,6 +886,103 @@ class TestOverviewHtml(unittest.TestCase):
         self.assertIn('href="https://example.com/x"', html)
         self.assertIn(">A headline</a>", html)
         self.assertNotIn("**", html)
+
+
+class TestSiteData(unittest.TestCase):
+    """The page reads this. A field that quietly changes shape breaks the
+    site without failing anything else."""
+
+    def setUp(self):
+        self.md, self.signals, self.broken, self.data = ss.build(
+            CFG, NOW, fetcher=fake_fetch)
+
+    def test_every_signal_is_present_above_threshold_or_not(self):
+        self.assertEqual(len(self.data["signals"]), len(self.signals))
+        self.assertTrue(any(not s["above"] for s in self.data["signals"])
+                        or all(s["above"] for s in self.data["signals"]))
+
+    def test_the_shown_score_is_the_sum_of_the_shown_parts(self):
+        for s in self.data["signals"]:
+            self.assertEqual(s["score"], sum(s["parts"].values()),
+                             f"{s['title']}: arithmetic on the page would not add up")
+
+    def test_signals_are_ordered_highest_first(self):
+        scores = [s["score"] for s in self.data["signals"]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+
+    def test_it_is_json_serialisable(self):
+        # datetimes and NamedTuples do not survive json.dumps; the page would
+        # get a 500 from the workflow rather than a bad render.
+        round_tripped = json.loads(json.dumps(self.data))
+        self.assertEqual(round_tripped["counts"], self.data["counts"])
+
+    def test_topics_carry_their_labels_for_the_filter_tabs(self):
+        self.assertTrue(self.data["topics"])
+        for t in self.data["topics"]:
+            self.assertIn("key", t)
+            self.assertTrue(t["label"])
+
+    def test_dead_feeds_reach_the_page(self):
+        _, _, _, data = ss.build(CFG, NOW, fetcher=dead())
+        self.assertTrue(data["broken"])
+        self.assertIn("HTTP 403", data["broken"][0])
+
+    def test_markets_are_null_rather_than_faked_when_unconfigured(self):
+        self.assertIsNone(self.data["markets"])
+
+    def test_markets_carry_both_closes_so_the_page_can_show_its_working(self):
+        cfg = dict(CFG, feeds=[], markets={
+            "window_days": 7, "show_each_way": 3, "provider": "yahoo",
+            "watchlist": [{"label": "A", "yahoo": "A"}]})
+        series = [(dt.date(2026, 11, 25), 100.0), (dt.date(2026, 12, 2), 110.0)]
+        body = json.dumps({"chart": {"error": None, "result": [{
+            "timestamp": [int(dt.datetime.combine(d, dt.time(), dt.timezone.utc)
+                              .timestamp()) for d, _ in series],
+            "indicators": {"quote": [{"close": [c for _, c in series]}]}}]}}).encode()
+        _, _, _, data = ss.build(cfg, NOW, fetcher=fake_fetch,
+                                 market_fetcher=lambda u: ss.Fetched(body))
+        mv = data["markets"]["moves"][0]
+        self.assertEqual((mv["first"], mv["last"]), (100.0, 110.0))
+        self.assertAlmostEqual(mv["pct"], 10.0, places=2)
+        self.assertEqual(mv["first_on"], "2026-11-25")
+
+
+class TestPointerEmail(unittest.TestCase):
+    """What a mail client actually receives."""
+
+    def setUp(self):
+        self.cfg = dict(CFG, site_url="https://example.com/digest/")
+        _, _, _, self.data = ss.build(self.cfg, NOW, fetcher=fake_fetch)
+        self.md = ss.email_markdown(self.data, self.cfg)
+
+    def test_it_links_to_the_site(self):
+        self.assertIn("https://example.com/digest/", self.md)
+
+    def test_it_is_short(self):
+        # The old email was the entire digest. The whole point is that this
+        # one is not.
+        self.assertLess(len(self.md.splitlines()), 60,
+                        "the pointer email is growing back into the digest")
+        self.assertLess(len(self.md), len(ss.render(
+            [ss.score(dict(s), NOW, self.cfg) for s in []], [], self.cfg, NOW, 0)) + 4000)
+
+    def test_it_carries_the_headlines_and_not_the_body(self):
+        self.assertIn("## Top stories", self.md)
+        self.assertNotIn("## Everything else", self.md)
+        self.assertNotIn("recency ", self.md, "per-item arithmetic belongs on the page")
+
+    def test_it_survives_the_html_converter(self):
+        html = ss.to_html(self.md)
+        for leak in ("<sub>", "**", "### ", "&lt;sub&gt;"):
+            self.assertNotIn(leak, html)
+        self.assertIn("https://example.com/digest/", html)
+
+    def test_no_site_url_configured_still_produces_a_usable_email(self):
+        cfg = dict(CFG)
+        cfg.pop("site_url", None)
+        md = ss.email_markdown(self.data, cfg)
+        self.assertIn("## Top stories", md)
+        self.assertNotIn("Open the full digest", md)
 
 
 if __name__ == "__main__":

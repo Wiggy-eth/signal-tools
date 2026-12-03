@@ -8,15 +8,15 @@ asked for them.
 
 | | What it does | Run it |
 |---|---|---|
-| **[digest](digest/)** | Reads 24 feeds across finance, politics, environment and tech plus a 17-ticker watchlist. Opens with the week's top stories and its biggest market moves, then the ranked rest by topic, emailed on Monday. | GitHub Actions, weekly |
+| **[digest](digest/)** | Reads 24 feeds across finance, politics, environment and tech plus a 17-ticker watchlist, ranks what it finds and publishes it as a searchable page. A short email on Monday points at it. | [Live page](https://wiggy-eth.github.io/signal-tools/) |
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**184 tests.** No dependencies — Python standard library and plain Node, so
+**197 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 153
+cd tests && python3 -m unittest discover    # 166
 node tests/triage.test.js                   # 31
 ```
 
@@ -24,7 +24,19 @@ node tests/triage.test.js                   # 31
 
 ## digest
 
-A Monday email instead of forty open tabs.
+[**wiggy-eth.github.io/signal-tools**](https://wiggy-eth.github.io/signal-tools/) —
+one page instead of forty open tabs, rebuilt every Monday.
+
+Filter by topic, search, sort by score or by date, and open any item's score
+to see the four numbers behind it. Below-threshold items are one toggle away
+rather than hidden, because "what did you leave out" should not require
+cloning the repo.
+
+The email was the first attempt at this and it was the wrong shape: mail
+clients strip most of the CSS, so a layout that reads well in a browser
+arrives flattened, and an email cannot filter or search at all. It is now a
+short pointer — the week's top story in each topic, the biggest movers, and
+a link.
 
 ```bash
 python3 digest/digest.py --dry-run
@@ -40,7 +52,7 @@ It does **not** try to tell you what is interesting. It gives you a reading
 order and shows its working. Anything that would require judgement is left
 out rather than faked.
 
-The email opens with the highest scorer in each topic and the watchlist's
+The page and the email both open with the highest scorer in each topic and the watchlist's
 best and worst movers over the week, so there is something to read in ten
 seconds. One per topic, not the top four overall — the financial feeds are
 the most primary-class, so taking the top four outright gave an overview of
