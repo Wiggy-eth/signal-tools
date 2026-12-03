@@ -1082,6 +1082,40 @@ def check_feeds(cfg: dict) -> int:
     return 0
 
 
+def check_images(cfg: dict) -> int:
+    """Per feed: how many items yield a picture, and for those that yield
+    none, the first item's raw XML.
+
+    53% coverage on the first live run, with CNBC, Al Jazeera and TechCrunch
+    at zero — which looks less like "these feeds carry no pictures" and more
+    like a format the extractor does not read yet. Printing the XML is how
+    that gets settled instead of guessed at.
+    """
+    for f in cfg["feeds"]:
+        got = fetch(f["url"])
+        if got.body is None:
+            print(f"  DEAD  {f['name']:<26} {got.error}")
+            continue
+        items = parse_feed(got.body)
+        if items is None:
+            print(f"  DEAD  {f['name']:<26} not a feed")
+            continue
+        hits = [i for i in items if i["image"]]
+        print(f"  {'ok  ' if hits else 'NONE'}  {f['name']:<26} "
+              f"{len(hits)}/{len(items)} items have a picture")
+        if not hits and items:
+            try:
+                root = ET.fromstring(got.body)
+                for el in root.iter():
+                    if el.tag.split("}")[-1] in ("item", "entry"):
+                        raw = ET.tostring(el, encoding="unicode")[:1100]
+                        print("        " + raw.replace("\n", " ")[:1100])
+                        break
+            except ET.ParseError:
+                pass
+    return 0
+
+
 def check_markets(cfg: dict) -> int:
     """Probe every watchlist symbol against every provider and report.
 
@@ -1143,6 +1177,8 @@ def main() -> int:
                     help="probe every feed and candidate URL and report, fetch nothing else")
     ap.add_argument("--check-markets", action="store_true",
                     help="probe every watchlist symbol and report, fetch nothing else")
+    ap.add_argument("--check-images", action="store_true",
+                    help="report picture coverage per feed, and the raw XML of those with none")
     args = ap.parse_args()
 
     with open(args.config) as fh:
@@ -1151,6 +1187,8 @@ def main() -> int:
         return check_feeds(cfg)
     if args.check_markets:
         return check_markets(cfg)
+    if args.check_images:
+        return check_images(cfg)
 
     now = dt.datetime.now(dt.timezone.utc)
     md, signals, broken, data = build(cfg, now)

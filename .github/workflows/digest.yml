@@ -16,6 +16,10 @@ on:
         description: "Probe every watchlist ticker and report. Build no digest."
         type: boolean
         default: false
+      check_images:
+        description: "Report picture coverage per feed. Build no digest."
+        type: boolean
+        default: false
       dry_run:
         description: "Print the digest without committing or emailing"
         type: boolean
@@ -59,12 +63,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Probe picture coverage
+        if: inputs.check_images
+        run: |
+          python3 digest/digest.py --check-images | tee /tmp/img.txt
+          { echo "### Picture coverage"; echo; echo '```'; cat /tmp/img.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Dry run
-        if: ${{ inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
+        if: ${{ inputs.dry_run && !inputs.check_feeds && !inputs.check_markets && !inputs.check_images }}
         run: python3 digest/digest.py --dry-run
 
       - name: Build the digest
-        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets && !inputs.check_images }}
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           DIGEST_FROM: ${{ secrets.DIGEST_FROM }}
@@ -84,7 +94,7 @@ jobs:
           fi
 
       - name: Summary
-        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets && !inputs.check_images }}
         run: |
           LATEST=$(ls -1 archive/*.md 2>/dev/null | grep -v README | tail -1)
           if [ -f site/latest.json ]; then
@@ -99,7 +109,7 @@ jobs:
           fi
 
       - name: Commit it
-        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets }}
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets && !inputs.check_images }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
