@@ -24,10 +24,14 @@ Standard library only. No `pip install`, nothing to keep up to date.
 5. Scores what it can count honestly.
 6. Groups by topic and shows the top `max_per_topic` (6) in each, because the
    first live run put 684 items above the threshold and that is not a digest.
-   No more than `max_per_source_per_topic` (2) from one outlet, because the run
-   after that filled all six Technological slots with arXiv papers — fresh,
-   research-class and keyword-dense, so they beat Hacker News and The Verge on
-   every component. Correct by the arithmetic, useless as a digest.
+   No more than `max_per_source_per_topic` (2) from one outlet, and never more
+   than **half a topic** from one outlet even when nothing else qualifies —
+   because the run after that filled all six Technological slots with arXiv
+   papers. arXiv is research-class, so every preprint starts two source points
+   ahead of The Verge, and on a normal day it is the only tech feed with
+   anything above the threshold. Correct by the arithmetic, useless as a
+   digest. A short topic is more honest than a topic that is one outlet
+   wearing a hat.
    Everything left out is counted and listed, never silently dropped.
 
 ## The score, and what it deliberately is not
@@ -108,7 +112,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-44 tests: both feed formats, the window, cross-source dedupe, canonical-source
+45 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 

@@ -281,18 +281,29 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
                 continue
             seen[src] = seen.get(src, 0) + 1
             picked.append(sig)
-        surfaced += picked
         rest = [x for x in here if x not in picked]
         # If the diversity rule left the topic short, fill it back up — but
         # preferring outlets that are not represented yet, then the least
         # represented, and only then by score. Filling by score alone just
         # hands the slots straight back to the outlet the rule excluded, which
         # is exactly what happened the first time this shipped.
+        # ...but never past the hard ceiling: no outlet may be more than half a
+        # topic, even when nothing else qualifies. arXiv is research-class, so
+        # every preprint starts two source points ahead of The Verge, and on a
+        # normal day it is the only tech feed with items above the threshold.
+        # A short topic is more honest than a topic that is one outlet wearing
+        # a hat.
+        ceiling = max(1, per_topic // 2)
         if len(picked) < per_topic:
-            fill = sorted(rest, key=lambda x: (seen.get(x["source"], 0), -x["score"]))
-            fill = fill[:per_topic - len(picked)]
-            surfaced += fill
-            rest = [x for x in rest if x not in fill]
+            for sig in sorted(rest, key=lambda x: (seen.get(x["source"], 0), -x["score"])):
+                if len(picked) >= per_topic:
+                    break
+                if seen.get(sig["source"], 0) >= ceiling:
+                    continue
+                seen[sig["source"]] = seen.get(sig["source"], 0) + 1
+                picked.append(sig)
+            rest = [x for x in here if x not in picked]
+        surfaced += picked
         overflow += rest
     quiet = [s for s in signals if s["score"] < thr]
     L: list[str] = []

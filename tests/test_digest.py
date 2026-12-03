@@ -256,15 +256,31 @@ class TestCaps(unittest.TestCase):
         self.assertIn("· Outlet 0 ·", shown)
         self.assertIn("· Outlet 1 ·", shown)
 
-    def test_the_topic_still_fills_up_if_diversity_cannot(self):
-        # One feed and nothing else should still give you a full topic, not
-        # two items and four empty slots.
-        cfg = dict(CFG, max_per_topic=5, max_per_source_per_topic=2, surface_threshold=0)
+    def test_one_outlet_is_never_more_than_half_a_topic(self):
+        # Even with nothing else to show. A short topic is more honest than a
+        # topic that is one outlet wearing a hat.
+        cfg = dict(CFG, max_per_topic=6, max_per_source_per_topic=2, surface_threshold=0)
         only = [ss.score(dict(s, source="Sole feed", source_class="primary",
                               topic="political", dupe_count=1, also_in=[]), NOW, cfg)
-                for s in self._many(9)]
-        md = ss.render(only, [], cfg, NOW, 9)
-        self.assertEqual(md.split("## Everything else")[0].count("### Story number"), 5)
+                for s in self._many(20)]
+        md = ss.render(only, [], cfg, NOW, 20)
+        shown = md.split("## Everything else")[0]
+        self.assertEqual(shown.count("### Story number"), 3, "6 // 2 = 3 is the ceiling")
+        self.assertIn("17 more cleared the threshold", md)
+
+    def test_the_ceiling_still_allows_a_full_topic_from_enough_outlets(self):
+        cfg = dict(CFG, max_per_topic=6, max_per_source_per_topic=2, surface_threshold=0)
+        sigs = []
+        for i in range(3):
+            for s in self._many(4):
+                sigs.append(ss.score(dict(s, title=s["title"] + f" via {i}",
+                                          source=f"Outlet {i}", source_class="major_press",
+                                          topic="political", dupe_count=1, also_in=[]), NOW, cfg))
+        md = ss.render(sigs, [], cfg, NOW, len(sigs))
+        shown = md.split("## Everything else")[0]
+        self.assertEqual(shown.count("### Story number"), 6)
+        for i in range(3):
+            self.assertEqual(shown.count(f"· Outlet {i} ·"), 2)
 
     def test_the_header_says_it_is_showing_a_top_slice(self):
         cfg = dict(CFG, max_per_topic=3, surface_threshold=0)
