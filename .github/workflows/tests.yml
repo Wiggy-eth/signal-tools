@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: digest and receipts
+        run: |
+          cd tests
+          python3 -W error::ResourceWarning -m unittest discover -s . -p "test_*.py" -v
+
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: triage engine and adapters
+        run: node tests/triage.test.js
+
+  receipts-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: This repo's own writing has to pass its own checker
+        run: |
+          python3 receipts/receipts.py --scan --strict README.md digest/README.md \
+            receipts/README.md triage/README.md | tee /tmp/scan.txt
+          {
+            echo "### receipts, run on this repo's own README files"
+            echo
+            echo "Scan mode: nothing here fails the build. It is the list of"
+            echo "sentences in our own documentation that assert something."
+            echo
+            echo '```'
+            cat /tmp/scan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alert Triage</title>
+<meta name="description" content="Ranks fleet alerts by time-to-consequence, consequence, actionability and trust — and shows the arithmetic for every one.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#eef0f1; --surface:#fff; --surface-2:#e4e7e8;
+  --ink:#15191c; --muted:#5a646b; --line:#c9cfd2;
+  --amber:#c4740b; --amber-soft:#f6e6cc; --cut:#a8402a; --good:#2f6b4f;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow","Helvetica Neue",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#13171a; --surface:#1b2023; --surface-2:#242b2f;
+  --ink:#e7eaec; --muted:#9aa5ac; --line:#333c42;
+  --amber:#e0a04a; --amber-soft:#2e2517; --cut:#dc8a74; --good:#7fba9b;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#13171a; --surface:#1b2023; --surface-2:#242b2f;
+  --ink:#e7eaec; --muted:#9aa5ac; --line:#333c42;
+  --amber:#e0a04a; --amber-soft:#2e2517; --cut:#dc8a74; --good:#7fba9b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+.wrap{max-width:64rem;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(2.2rem,6vw,3.4rem);font-weight:700;text-transform:uppercase}
+h2{font-size:1.4rem;font-weight:700;text-transform:uppercase}
+p{margin:0}
+.eyebrow{font-family:var(--mono);font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+a{color:var(--amber)}
+
+header{background:var(--surface);border-bottom:1px solid var(--line);padding-block:2.4rem 2rem}
+header .wrap{display:flex;flex-direction:column;gap:1rem}
+.synth{display:inline-flex;align-items:center;gap:.5rem;align-self:flex-start;border:1px solid var(--amber);background:var(--amber-soft);color:var(--amber);font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;padding:.3rem .55rem}
+.lede{max-width:52ch;color:var(--ink)}
+.back{font-family:var(--mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.08em}
+
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:.4rem}
+.metrics div{background:var(--surface);padding:.7rem .8rem}
+.metrics dt{font-family:var(--mono);font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.metrics dd{margin:.2rem 0 0;font-family:var(--display);font-size:1.9rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.metrics dd small{font-family:var(--body);font-size:.72rem;font-weight:400;color:var(--muted);display:block;margin-top:.15rem;letter-spacing:0}
+
+main{padding-block:2rem 3rem}
+.controls{background:var(--surface);border:1px solid var(--line);padding:1rem;display:flex;flex-wrap:wrap;gap:1rem 1.6rem;align-items:flex-end;margin-bottom:2rem}
+.ctl{display:flex;flex-direction:column;gap:.3rem;min-width:0}
+.ctl label{font-family:var(--mono);font-size:.62rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.ctl input[type=number]{width:5rem}
+input,select,textarea,button{font-family:var(--body);font-size:.95rem;padding:.4rem .5rem;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:0}
+button{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;cursor:pointer;padding:.5rem .8rem}
+button:hover{border-color:var(--amber);color:var(--amber)}
+button.primary{background:var(--amber);color:#fff;border-color:var(--amber)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+textarea{width:100%;min-height:8rem;font-family:var(--mono);font-size:.78rem}
+details.paste{margin-bottom:2rem;background:var(--surface);border:1px solid var(--line);padding:1rem}
+details.paste summary{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
+details.paste summary:hover{color:var(--amber)}
+.err{color:var(--cut);font-family:var(--mono);font-size:.78rem;margin-top:.5rem}
+
+section.bucket{margin-bottom:2.2rem}
+.bhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:.6rem 1rem;padding-bottom:.5rem;border-bottom:2px solid var(--ink);margin-bottom:.9rem}
+.bhead .count{font-family:var(--display);font-size:1.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+.bhead .what{color:var(--muted);font-size:.9rem;max-width:46ch}
+section.bucket[data-b="now"] .bhead{border-bottom-color:var(--cut)}
+section.bucket[data-b="missed"] .bhead{border-bottom-color:var(--amber)}
+section.bucket[data-b="suppressed"] .bhead{border-bottom-color:var(--line)}
+
+.rows{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line)}
+.row{background:var(--surface);padding:.75rem .9rem;display:grid;grid-template-columns:3.2rem 1fr auto;gap:.3rem .9rem;align-items:baseline}
+.row .sc{font-family:var(--display);font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--amber);line-height:1}
+.row .veh{font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+.row .lab{font-family:var(--display);font-size:1.1rem;font-weight:600;text-transform:uppercase;letter-spacing:.01em}
+.row .age{font-family:var(--mono);font-size:.72rem;color:var(--muted);white-space:nowrap;text-align:right}
+.row .mid{min-width:0;grid-column:2}
+.row .detail{font-size:.9rem;color:var(--muted)}
+.row .why{font-size:.86rem;color:var(--muted);font-style:italic;margin-top:.3rem}
+.row .act{font-size:.93rem;margin-top:.4rem;padding-left:.7rem;border-left:2px solid var(--amber)}
+.row .pill{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--good);color:var(--good);padding:0 .3rem;margin-left:.4rem;vertical-align:.1em}
+.row details{margin-top:.45rem}
+.row details summary{font-family:var(--mono);font-size:.65rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer}
+.row details summary:hover{color:var(--amber)}
+.arith{margin-top:.4rem;font-family:var(--mono);font-size:.74rem;display:flex;flex-direction:column;gap:.15rem}
+.arith span{display:flex;gap:.5rem}
+.arith b{min-width:11rem;color:var(--muted);font-weight:400}
+.arith i{color:var(--muted);font-style:normal}
+.empty{background:var(--surface);border:1px solid var(--line);padding:.9rem;color:var(--muted);font-size:.93rem}
+footer{border-top:1px solid var(--line);padding-block:2rem;color:var(--muted);font-size:.88rem}
+footer .wrap{display:flex;flex-direction:column;gap:.7rem;max-width:64rem}
+footer p{max-width:64ch}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="eyebrow">signal-tools · notification triage</p>
+    <h1>What actually needs you</h1>
+    <p class="lede">Any app that sends every notification with the same weight stops being
+      read by week three. That is not a notification-settings problem, it is a ranking
+      problem. This ranks on four things — how fast it starts costing something, what it
+      costs, whether you can act, and how often this kind has been nothing — and shows the
+      arithmetic for every decision, including the decisions to stay quiet.</p>
+    <span class="synth">Synthetic sample data — invented, not anyone's real inbox</span>
+    <dl class="metrics" id="metrics"></dl>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="controls">
+    <div class="ctl">
+      <label for="profile">Profile</label>
+      <select id="profile">
+        <option value="families/github.json">GitHub notifications</option>
+        <option value="families/email.json">Email / inbox</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label for="nowThreshold">Interrupt at</label>
+      <input type="number" id="nowThreshold" value="8" min="0" max="10" step="1">
+    </div>
+    <div class="ctl">
+      <label for="todayThreshold">Today at</label>
+      <input type="number" id="todayThreshold" value="5" min="0" max="10" step="1">
+    </div>
+    <div class="ctl">
+      <label for="trustFloor">Trust floor (FP %)</label>
+      <input type="number" id="trustFloor" value="33" min="0" max="100" step="1">
+    </div>
+    <div class="ctl">
+      <label for="dedupe">Dedupe window (min)</label>
+      <input type="number" id="dedupe" value="180" min="0" max="1440" step="10">
+    </div>
+    <div class="ctl">
+      <label for="shiftStart">Shift start</label>
+      <input type="number" id="shiftStart" value="6" min="0" max="23" step="1">
+    </div>
+    <div class="ctl">
+      <label for="shiftEnd">Shift end</label>
+      <input type="number" id="shiftEnd" value="18" min="0" max="23" step="1">
+    </div>
+    <button class="primary" id="rerun">Re-run</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <details class="paste">
+    <summary>Run it on your own alerts</summary>
+    <p style="margin:.7rem 0;color:var(--muted);font-size:.9rem">A JSON array, or an object with
+      an <code class="mono">alerts</code> key. Each alert needs <code class="mono">family</code>,
+      <code class="mono">at</code> (ISO timestamp) and
+      optionally <code class="mono">detail</code>. Families:
+      <span class="mono" id="famlist"></span>. Nothing leaves your browser.</p>
+    <textarea id="paste" spellcheck="false" aria-label="Your alerts as JSON"></textarea>
+    <div style="display:flex;gap:.6rem;margin-top:.6rem;flex-wrap:wrap">
+      <button id="runPaste">Triage these</button>
+      <button id="loadSample">Load the sample into the box</button>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </details>
+
+  <div id="out"></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>The weights are opinions, and that is the point.</b> They live in
+      <code class="mono">triage/families/*.json</code>, not in the code. The most important
+      field is the false-positive rate, because that is the one that decides what never
+      interrupts you — and shipping a guess is fine, while leaving the guess in place after
+      six months of evidence is not.</p>
+    <p><b>Nothing is hidden.</b> Every row shows its components, every suppression names its
+      reason, and collapsed duplicates are still counted. A ranking you cannot audit is one
+      you stop trusting, which puts you back where you started.</p>
+    <p><b>A family marked <code class="mono">personal</code> is never ranked into a league
+      table</b> and never phrased as an accusation. A tool that sorted people by badness
+      would get switched off, deservedly.</p>
+    <p>Sample data is invented. 31 tests cover the engine and the adapters, including that a
+      suppressed row is never told to go and act, that buckets never lose or double-count a
+      row, and that an unclassified notification is surfaced rather than silently
+      swallowed.</p>
+  </div>
+</footer>
+
+<script src="triage.js"></script>
+<script>
+(function () {
+  "use strict";
+  var SAMPLE = null, REF = null, PROFILE = null;
+  var BUCKETS = [
+    ["now", "Interrupt now", "High consequence with the clock already running. Everything else waits."],
+    ["today", "Today's queue", "Worth doing today. Not worth an interruption."],
+    ["missed", "Missed the window", "Things you could have acted on, whose moment passed before anyone looked. A pile of these is notification fatigue, measured instead of felt."],
+    ["week", "This week", "Scheduled work. Goes on the list, not in your pocket."],
+    ["suppressed", "Kept quiet", "Held out of the stream, each with a stated reason. Still counted, still here."]
+  ];
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function opts() {
+    var v = function (id) { return Number(document.getElementById(id).value); };
+    return {
+      now: REF,
+      profile: PROFILE,
+      nowThreshold: v("nowThreshold"),
+      todayThreshold: v("todayThreshold"),
+      trustFloor: v("trustFloor") / 100,
+      dedupeWindowMinutes: v("dedupe"),
+      shiftStartHour: v("shiftStart"),
+      shiftEndHour: v("shiftEnd")
+    };
+  }
+
+  function metrics(r) {
+    var dl = document.getElementById("metrics");
+    dl.textContent = "";
+    [["notifications in", r.received, ""],
+     ["after dedupe", r.afterDedupe, r.collapsed + " collapsed"],
+     ["interruptions", r.interruptions, "what reaches your pocket"],
+     ["missed the window", r.missedWindow, "looked at too late"],
+     ["kept quiet", r.received - r.interruptions, "with a reason each"]
+    ].forEach(function (m) {
+      var d = el("div");
+      d.appendChild(el("dt", null, m[0]));
+      var dd = el("dd", null, String(m[1]));
+      if (m[2]) dd.appendChild(el("small", null, m[2]));
+      d.appendChild(dd);
+      dl.appendChild(d);
+    });
+  }
+
+  function rowNode(row) {
+    var n = el("div", "row");
+    n.appendChild(el("div", "sc num", String(row.score)));
+    var mid = el("div", "mid");
+    var lab = el("p", "lab", row.label);
+    if (row.personal) lab.appendChild(el("span", "pill", "about a person"));
+    if (row.unknownFamily) lab.appendChild(el("span", "pill", "unclassified"));
+    mid.appendChild(lab);
+    var where = (row.alert.where || row.alert.vehicle || "");
+    if (row.count > 1) where += (where ? "  " : "") + "×" + row.count;
+    if (where) mid.appendChild(el("p", "veh", where));
+    var detail = row.alert.title || row.alert.detail;
+    if (detail) mid.appendChild(el("p", "detail", detail));
+    mid.appendChild(el("p", "why", row.reason));
+    mid.appendChild(el("p", "act", row.action));
+
+    var d = el("details");
+    d.appendChild(el("summary", null, "show the arithmetic"));
+    var a = el("div", "arith");
+    row.parts.forEach(function (p) {
+      var s = el("span");
+      s.appendChild(el("b", null, p.name));
+      s.appendChild(el("span", null, (p.value > 0 ? "+" : "") + p.value + (p.max ? " / " + p.max : "")));
+      if (p.why) s.appendChild(el("i", null, "— " + p.why));
+      a.appendChild(s);
+    });
+    var tot = el("span");
+    tot.appendChild(el("b", null, "total"));
+    tot.appendChild(el("span", null, String(row.score)));
+    a.appendChild(tot);
+    d.appendChild(a);
+    mid.appendChild(d);
+
+    n.appendChild(mid);
+    n.appendChild(el("div", "age", Triage.humanAge(row.minutesAgo)));
+    return n;
+  }
+
+  function render(r) {
+    metrics(r);
+    var out = document.getElementById("out");
+    out.textContent = "";
+    BUCKETS.forEach(function (b) {
+      var key = b[0], rows = r.buckets[key] || [];
+      var sec = el("section", "bucket");
+      sec.setAttribute("data-b", key);
+      var h = el("div", "bhead");
+      h.appendChild(el("h2", null, b[1]));
+      h.appendChild(el("span", "count num", String(rows.length)));
+      h.appendChild(el("span", "what", b[2]));
+      sec.appendChild(h);
+      if (!rows.length) {
+        sec.appendChild(el("p", "empty", "Nothing here. That is a result, not a gap."));
+      } else {
+        var wrap = el("div", "rows");
+        rows.forEach(function (row) { wrap.appendChild(rowNode(row)); });
+        sec.appendChild(wrap);
+      }
+      out.appendChild(sec);
+    });
+  }
+
+  function run(alerts) {
+    try {
+      render(Triage.triage(alerts, opts()));
+    } catch (e) {
+      show(String(e && e.message || e));
+    }
+  }
+
+  function show(msg) {
+    var p = document.getElementById("err");
+    p.textContent = msg;
+    p.hidden = !msg;
+  }
+
+  function famlist() {
+    var fams = (PROFILE && PROFILE.families) || Triage.GENERIC;
+    document.getElementById("famlist").textContent = Object.keys(fams).join(", ");
+  }
+
+  document.getElementById("rerun").addEventListener("click", function () {
+    if (SAMPLE) run(SAMPLE);
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    // Reset means "back to this profile's own defaults", not back to some
+    // other profile's numbers.
+    document.getElementById("trustFloor").value = 33;
+    applyDefaults(Object.assign({ nowThreshold: 8, todayThreshold: 5,
+                                  dedupeWindowMinutes: 180, shiftStartHour: 8,
+                                  shiftEndHour: 18 },
+                                (PROFILE && PROFILE.defaults) || {}));
+    if (SAMPLE) run(SAMPLE);
+  });
+  document.getElementById("loadSample").addEventListener("click", function () {
+    document.getElementById("paste").value = JSON.stringify(SAMPLE || [], null, 2);
+  });
+  document.getElementById("runPaste").addEventListener("click", function () {
+    show("");
+    var raw = document.getElementById("paste").value.trim();
+    if (!raw) { show("Nothing in the box."); return; }
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (e) { show("That isn't valid JSON: " + e.message); return; }
+    var list = Array.isArray(parsed) ? parsed : parsed.alerts;
+    if (!Array.isArray(list)) { show("Expected an array, or an object with an \"alerts\" array."); return; }
+    if (!list.length) { show("The array is empty."); return; }
+    REF = (!Array.isArray(parsed) && parsed._reference_now) || null;
+    run(list);
+  });
+
+  function applyDefaults(d) {
+    if (!d) return;
+    var map = { nowThreshold: "nowThreshold", todayThreshold: "todayThreshold",
+                dedupeWindowMinutes: "dedupe", shiftStartHour: "shiftStart",
+                shiftEndHour: "shiftEnd" };
+    Object.keys(map).forEach(function (k) {
+      if (d[k] !== undefined) document.getElementById(map[k]).value = d[k];
+    });
+  }
+
+  function load(profilePath) {
+    return fetch(profilePath)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (p) {
+        PROFILE = p;
+        applyDefaults(p.defaults);
+        famlist();
+        if (SAMPLE) run(SAMPLE);
+      });
+  }
+
+  document.getElementById("profile").addEventListener("change", function () {
+    show("");
+    load(this.value).catch(function (e) { show("Could not load that profile: " + e.message); });
+  });
+
+  Promise.all([
+    fetch("sample.json").then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }),
+    load(document.getElementById("profile").value)
+  ]).then(function (res) {
+    var d = res[0];
+    SAMPLE = d.alerts;
+    REF = d._reference_now || null;
+    run(SAMPLE);
+  }).catch(function (e) {
+    document.getElementById("out").appendChild(
+      el("p", "empty", "Could not load the sample (" + e.message +
+        "). Opening this file straight off disk blocks fetch — serve the folder with " +
+        "`python3 -m http.server`, or paste your own JSON into the box above."));
+  });
+})();
+</script>
+</body>
+</html>

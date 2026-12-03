@@ -1,0 +1,306 @@
+{
+  "_note": "Synthetic. Shapes match the GitHub notifications API; the repos, titles and people are invented. Not anyone's real inbox.",
+  "_reference_now": "2026-12-03T14:20:00Z",
+  "notifications": [
+    {
+      "id": "101",
+      "unread": true,
+      "reason": "review_requested",
+      "updated_at": "2026-12-03T12:50:00Z",
+      "subject": {
+        "title": "Add retry backoff to the uploader",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/pulls/441"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "102",
+      "unread": true,
+      "reason": "review_requested",
+      "updated_at": "2026-12-03T13:08:00Z",
+      "subject": {
+        "title": "Add retry backoff to the uploader",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/pulls/441"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "103",
+      "unread": true,
+      "reason": "security_alert",
+      "updated_at": "2026-12-03T08:20:00Z",
+      "subject": {
+        "title": "Critical severity in tar-fs",
+        "type": "RepositoryVulnerabilityAlert",
+        "url": "https://api.github.com/repos/acme/platform/issues/103"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "104",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-03T13:56:00Z",
+      "subject": {
+        "title": "CI workflow failed for main",
+        "type": "CheckSuite",
+        "url": "https://api.github.com/repos/acme/platform/check-suites/9001"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "105",
+      "unread": true,
+      "reason": "mention",
+      "updated_at": "2026-12-03T12:20:00Z",
+      "subject": {
+        "title": "@you any idea why the staging deploy hangs?",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/platform/issues/105"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "106",
+      "unread": true,
+      "reason": "assign",
+      "updated_at": "2026-12-02T12:20:00Z",
+      "subject": {
+        "title": "Flaky test: uploader timeout under load",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/platform/issues/430"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "107",
+      "unread": true,
+      "reason": "comment",
+      "updated_at": "2026-12-03T13:32:00Z",
+      "subject": {
+        "title": "Add retry backoff to the uploader",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/pulls/441"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "108",
+      "unread": true,
+      "reason": "author",
+      "updated_at": "2026-12-02T08:20:00Z",
+      "subject": {
+        "title": "Docs: document the new env vars",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/docs/issues/108"
+      },
+      "repository": {
+        "full_name": "acme/docs"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "109",
+      "unread": true,
+      "reason": "state_change",
+      "updated_at": "2026-12-03T09:20:00Z",
+      "subject": {
+        "title": "Bump actions/checkout from 4 to 5",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/issues/109"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "110",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-01T12:20:00Z",
+      "subject": {
+        "title": "v2.14.0",
+        "type": "Release",
+        "url": "https://api.github.com/repos/vendor/sdk/issues/110"
+      },
+      "repository": {
+        "full_name": "vendor/sdk"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "111",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-03T02:20:00Z",
+      "subject": {
+        "title": "Bump lodash from 4.17.20 to 4.17.21",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/issues/111"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "112",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-03T01:50:00Z",
+      "subject": {
+        "title": "Bump semver from 7.3.5 to 7.5.4",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/issues/112"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "113",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-03T01:20:00Z",
+      "subject": {
+        "title": "Bump ws from 8.2.0 to 8.17.1",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/platform/issues/113"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "114",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-11-30T16:20:00Z",
+      "subject": {
+        "title": "Weekly digest: repository activity",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/platform/issues/114"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "115",
+      "unread": true,
+      "reason": "review_requested",
+      "updated_at": "2026-11-30T15:20:00Z",
+      "subject": {
+        "title": "Rework the billing webhook handler",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/billing/issues/115"
+      },
+      "repository": {
+        "full_name": "acme/billing"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "116",
+      "unread": true,
+      "reason": "mention",
+      "updated_at": "2026-11-30T06:20:00Z",
+      "subject": {
+        "title": "Thoughts on dropping Node 18?",
+        "type": "Discussion",
+        "url": "https://api.github.com/repos/acme/platform/issues/116"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "117",
+      "unread": true,
+      "reason": "comment",
+      "updated_at": "2026-12-03T11:20:00Z",
+      "subject": {
+        "title": "Flaky test: uploader timeout under load",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/platform/issues/430"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "118",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-03T05:20:00Z",
+      "subject": {
+        "title": "CI workflow failed for pr-442",
+        "type": "CheckSuite",
+        "url": "https://api.github.com/repos/acme/billing/issues/118"
+      },
+      "repository": {
+        "full_name": "acme/billing"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "119",
+      "unread": true,
+      "reason": "state_change",
+      "updated_at": "2026-12-02T05:20:00Z",
+      "subject": {
+        "title": "Fix typo in README",
+        "type": "PullRequest",
+        "url": "https://api.github.com/repos/acme/docs/issues/119"
+      },
+      "repository": {
+        "full_name": "acme/docs"
+      },
+      "_synthetic": true
+    },
+    {
+      "id": "120",
+      "unread": true,
+      "reason": "subscribed",
+      "updated_at": "2026-12-02T18:20:00Z",
+      "subject": {
+        "title": "Nightly job summary",
+        "type": "Issue",
+        "url": "https://api.github.com/repos/acme/platform/issues/120"
+      },
+      "repository": {
+        "full_name": "acme/platform"
+      },
+      "_synthetic": true
+    }
+  ]
+}

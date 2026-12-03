@@ -1,0 +1,326 @@
+{
+  "window_days": 8,
+  "surface_threshold": 6,
+  "topics": {
+    "financial": {
+      "label": "Financial"
+    },
+    "political": {
+      "label": "Political"
+    },
+    "environmental": {
+      "label": "Environmental"
+    },
+    "technological": {
+      "label": "Technological"
+    }
+  },
+  "feeds": [
+    {
+      "name": "Federal Reserve press",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "topic": "financial",
+      "source_class": "primary"
+    },
+    {
+      "name": "Bank of Canada",
+      "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
+      "topic": "financial",
+      "source_class": "primary"
+    },
+    {
+      "name": "BLS releases",
+      "url": "https://www.bls.gov/feed/bls_latest.rss",
+      "topic": "financial",
+      "source_class": "primary"
+    },
+    {
+      "name": "CNBC top news",
+      "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "topic": "financial",
+      "source_class": "major_press"
+    },
+    {
+      "name": "MarketWatch",
+      "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+      "topic": "financial",
+      "source_class": "major_press"
+    },
+    {
+      "name": "CBC Politics",
+      "url": "https://rss.cbc.ca/lineup/politics.xml",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
+      "name": "BBC Politics",
+      "url": "https://feeds.bbci.co.uk/news/politics/rss.xml",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
+      "name": "Guardian Politics",
+      "url": "https://www.theguardian.com/politics/rss",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
+      "name": "The Hill",
+      "url": "https://thehill.com/news/feed/",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
+      "name": "Al Jazeera",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "topic": "political",
+      "source_class": "major_press"
+    },
+    {
+      "name": "Guardian Environment",
+      "url": "https://www.theguardian.com/environment/rss",
+      "topic": "environmental",
+      "source_class": "major_press"
+    },
+    {
+      "name": "Carbon Brief",
+      "url": "https://www.carbonbrief.org/feed/",
+      "topic": "environmental",
+      "source_class": "research"
+    },
+    {
+      "name": "Inside Climate News",
+      "url": "https://insideclimatenews.org/feed/",
+      "topic": "environmental",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "Grist",
+      "url": "https://grist.org/feed/",
+      "topic": "environmental",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "Yale Climate Connections",
+      "url": "https://yaleclimateconnections.org/feed/",
+      "topic": "environmental",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "Hacker News front page",
+      "url": "https://hnrss.org/frontpage",
+      "topic": "technological",
+      "source_class": "aggregator"
+    },
+    {
+      "name": "Ars Technica",
+      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "topic": "technological",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/rss/index.xml",
+      "topic": "technological",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "TechCrunch",
+      "url": "https://techcrunch.com/feed/",
+      "topic": "technological",
+      "source_class": "trade_press"
+    },
+    {
+      "name": "arXiv cs.AI",
+      "url": "https://rss.arxiv.org/rss/cs.AI",
+      "topic": "technological",
+      "source_class": "research"
+    },
+    {
+      "name": "Simon Willison",
+      "url": "https://simonwillison.net/atom/everything/",
+      "topic": "technological",
+      "source_class": "blog"
+    }
+  ],
+  "candidates": [
+    {
+      "name": "FT home",
+      "url": "https://www.ft.com/rss/home"
+    },
+    {
+      "name": "WSJ markets",
+      "url": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml"
+    },
+    {
+      "name": "MarketWatch legacy",
+      "url": "https://www.marketwatch.com/rss/topstories"
+    },
+    {
+      "name": "Economist finance",
+      "url": "https://www.economist.com/finance-and-economics/rss.xml"
+    },
+    {
+      "name": "Statistics Canada",
+      "url": "https://www150.statcan.gc.ca/n1/en/rss/1-eng.xml"
+    },
+    {
+      "name": "SEC press",
+      "url": "https://www.sec.gov/news/pressreleases.rss"
+    },
+    {
+      "name": "Politico picks",
+      "url": "https://www.politico.com/rss/politicopicks.xml"
+    },
+    {
+      "name": "AP politics",
+      "url": "https://apnews.com/hub/politics.rss"
+    },
+    {
+      "name": "NPR politics",
+      "url": "https://feeds.npr.org/1014/rss.xml"
+    },
+    {
+      "name": "Reuters world",
+      "url": "https://www.reutersagency.com/feed/?best-topics=political-general"
+    },
+    {
+      "name": "CP24 / Canada",
+      "url": "https://www.ctvnews.ca/rss/politics/ctvnews-ca-politics-public-rss-1.822302"
+    },
+    {
+      "name": "Nature Climate Change",
+      "url": "https://www.nature.com/nclimate.rss"
+    },
+    {
+      "name": "Phys.org earth",
+      "url": "https://phys.org/rss-feed/earth-news/"
+    },
+    {
+      "name": "UNFCCC news",
+      "url": "https://unfccc.int/news/rss.xml"
+    },
+    {
+      "name": "NOAA climate.gov",
+      "url": "https://www.climate.gov/feeds/news-features.rss"
+    },
+    {
+      "name": "EPA news",
+      "url": "https://www.epa.gov/newsreleases/search/rss"
+    },
+    {
+      "name": "Ars Technica alt",
+      "url": "https://arstechnica.com/feed/"
+    },
+    {
+      "name": "Wired",
+      "url": "https://www.wired.com/feed/rss"
+    },
+    {
+      "name": "MIT Tech Review",
+      "url": "https://www.technologyreview.com/feed/"
+    },
+    {
+      "name": "arXiv cs.LG",
+      "url": "https://rss.arxiv.org/rss/cs.LG"
+    },
+    {
+      "name": "Anthropic news",
+      "url": "https://www.anthropic.com/news/rss.xml"
+    },
+    {
+      "name": "Lobsters",
+      "url": "https://lobste.rs/rss"
+    },
+    {
+      "name": "HN best",
+      "url": "https://hnrss.org/best"
+    },
+    {
+      "name": "Stratechery",
+      "url": "https://stratechery.com/feed/"
+    }
+  ],
+  "keyword_lexicon": {
+    "canada": [
+      "canada",
+      "canadian",
+      "ontario",
+      "toronto",
+      "ottawa",
+      "bank of canada",
+      "loonie",
+      "cad"
+    ],
+    "ai": [
+      "artificial intelligence",
+      " ai ",
+      "llm",
+      "openai",
+      "anthropic",
+      "claude",
+      "gpt",
+      "model weights",
+      "inference"
+    ],
+    "jobs_market": [
+      "unemployment",
+      "hiring",
+      "layoff",
+      "job market",
+      "labour",
+      "labor market",
+      "payroll",
+      "wage"
+    ],
+    "rates_inflation": [
+      "interest rate",
+      "rate cut",
+      "rate hike",
+      "inflation",
+      "cpi",
+      "central bank",
+      "yield"
+    ],
+    "energy": [
+      "oil",
+      "natural gas",
+      "electricity",
+      "grid",
+      "solar",
+      "wind power",
+      "nuclear",
+      "battery"
+    ],
+    "climate_policy": [
+      "emissions",
+      "carbon price",
+      "carbon tax",
+      "paris agreement",
+      "net zero",
+      "climate policy",
+      "cop30",
+      "cop31"
+    ],
+    "regulation": [
+      "regulator",
+      "legislation",
+      "bill ",
+      "ruling",
+      "court",
+      "antitrust",
+      "privacy law",
+      "ban"
+    ],
+    "security": [
+      "breach",
+      "vulnerability",
+      "ransomware",
+      "exploit",
+      "cve-",
+      "zero-day"
+    ]
+  },
+  "blocked": [],
+  "blocked_note": "Feeds with no URL that answers an automated client. Probed with `python3 digest/digest.py --check-feeds`. Listed rather than deleted: a source you cannot reach is a known gap, not an absence."
+}

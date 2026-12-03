@@ -1,0 +1,63 @@
+{
+  "name": "Email / inbox",
+  "note": "Deliberately harsh on newsletters and automated mail. If you disagree, that disagreement is a number in this file, not an argument with the tool.",
+  "defaults": {
+    "shiftStartHour": 8,
+    "shiftEndHour": 19,
+    "dedupeWindowMinutes": 360,
+    "nowThreshold": 8,
+    "todayThreshold": 5
+  },
+  "families": {
+    "reply_awaited": {
+      "label": "Someone is waiting on your reply",
+      "time": 3, "consequence": 3, "actionable": 2, "fp": 0.05, "window": 1440,
+      "do": "Reply, even if the reply is \"not this week\". Silence is the expensive option."
+    },
+    "deadline": {
+      "label": "Has a date in it",
+      "time": 4, "consequence": 3, "actionable": 2, "fp": 0.10, "window": 720,
+      "do": "Put the date in the calendar now, then archive the mail."
+    },
+    "money": {
+      "label": "Invoice, payment or bank",
+      "time": 3, "consequence": 4, "actionable": 2, "fp": 0.08, "window": 2880,
+      "do": "Verify it is real before you act on it. Money mail is what phishing imitates."
+    },
+    "account_security": {
+      "label": "Login or security notice",
+      "time": 4, "consequence": 4, "actionable": 2, "fp": 0.30, "window": 240,
+      "do": "Open the site yourself rather than the link. If you did not just sign in, change the password."
+    },
+    "calendar": {
+      "label": "Invitation or change",
+      "time": 3, "consequence": 2, "actionable": 2, "fp": 0.05, "window": 720,
+      "do": "Accept, decline or propose another time. An unanswered invite is a decision you made by accident."
+    },
+    "personal": {
+      "label": "From a person you know",
+      "time": 2, "consequence": 2, "actionable": 2, "fp": 0.05, "window": 4320,
+      "do": "These are the ones you will regret missing. Everything else in this list is replaceable."
+    },
+    "receipt": {
+      "label": "Receipt or confirmation",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.70, "window": 20160,
+      "do": "No action. Search for it when you need it."
+    },
+    "newsletter": {
+      "label": "Newsletter",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.75, "window": 20160,
+      "do": "One sitting a week, or unsubscribe. Reading them as they land is the whole problem."
+    },
+    "notification": {
+      "label": "App notification",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.80, "window": 10080,
+      "do": "If you have never acted on one, turn them off at the source."
+    },
+    "cold_outreach": {
+      "label": "Someone wants to sell you something",
+      "time": 1, "consequence": 0, "actionable": 0, "fp": 0.90, "window": 20160,
+      "do": "Delete. The time spent deciding is the entire cost."
+    }
+  }
+}

@@ -1,0 +1,91 @@
+name: digest
+
+on:
+  schedule:
+    # 13:12 UTC Monday. That is 08:12 in Toronto in winter and 09:12 in summer,
+    # because GitHub's cron does not follow daylight saving. Written down here
+    # rather than discovered in March.
+    - cron: "12 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      check_feeds:
+        description: "Probe every feed and candidate URL and report. Build no digest."
+        type: boolean
+        default: false
+      dry_run:
+        description: "Print the digest without committing or emailing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Sanity-check the config before going near the network
+        run: |
+          cd tests
+          python3 -m unittest test_digest.TestRealConfigIsWellFormed -v
+
+      - name: Probe every feed and candidate
+        if: inputs.check_feeds
+        run: |
+          python3 digest/digest.py --check-feeds | tee /tmp/probe.txt
+          {
+            echo "### Feed probe"
+            echo
+            echo '```'
+            cat /tmp/probe.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry run
+        if: ${{ inputs.dry_run && !inputs.check_feeds }}
+        run: python3 digest/digest.py --dry-run
+
+      - name: Build the digest
+        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          DIGEST_TO: ${{ secrets.DIGEST_TO }}
+        run: |
+          # Email only if it has somewhere to send to, so a fresh fork works
+          # with nothing configured.
+          if [ -n "$SMTP_HOST" ] && [ -n "$DIGEST_TO" ]; then
+            python3 digest/digest.py --email
+          else
+            echo "No SMTP secrets set — building the digest without sending it."
+            python3 digest/digest.py
+          fi
+
+      - name: Summary
+        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        run: |
+          LATEST=$(ls -1 archive/*.md 2>/dev/null | grep -v README | tail -1)
+          if [ -n "$LATEST" ]; then
+            {
+              echo "### $LATEST"
+              echo
+              head -8 "$LATEST"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Commit it
+        if: ${{ !inputs.dry_run && !inputs.check_feeds }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive/
+          if git diff --cached --quiet; then
+            echo "Nothing new this run — not committing an empty change."
+            exit 0
+          fi
+          git commit -m "Digest $(date -u +%Y-%m-%d)"
+          git push

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Fixture competitor feed</title>
+  <entry>
+    <title>CVSA Announces 2027 International Roadcheck Dates</title>
+    <link rel="alternate" href="https://competitor.example/roadcheck"/>
+    <summary>What fleets should do before the inspection blitz.</summary>
+    <updated>2026-12-02T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <title>Reduce alert fatigue in your dashboard</title>
+    <link rel="alternate" href="https://competitor.example/alerts"/>
+    <summary>Notification noise means alerts get ignored and adoption drops.</summary>
+    <updated>2026-12-01T08:00:00Z</updated>
+  </entry>
+</feed>

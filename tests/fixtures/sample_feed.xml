@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Fixture regulator feed</title>
+  <item>
+    <title>CVSA announces 2027 International Roadcheck dates</title>
+    <link>https://example.org/roadcheck-2027</link>
+    <description><![CDATA[<p>The annual inspection blitz will run in May. Brake systems remain an enforcement focus, with out-of-service rates reported by category.</p>]]></description>
+    <pubDate>Mon, 01 Dec 2026 09:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>Agency opens comment period on in-cab camera privacy rule</title>
+    <link>https://example.org/camera-privacy</link>
+    <description>Guidance would set retention limits for driver-facing video and a consent requirement.</description>
+    <pubDate>Tue, 02 Dec 2026 11:30:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>Old item well outside the window</title>
+    <link>https://example.org/old</link>
+    <description>Should be filtered out by the window.</description>
+    <pubDate>Fri, 03 Jan 2025 11:30:00 +0000</pubDate>
+  </item>
+</channel></rss>

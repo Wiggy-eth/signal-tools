@@ -1,0 +1,68 @@
+{
+  "name": "GitHub notifications",
+  "note": "Weights are opinions about your own repos. Edit them. 'fp' is the share that turned out not to need you — the honest number is the one you observe, not the one shipped here.",
+  "defaults": {
+    "shiftStartHour": 9,
+    "shiftEndHour": 18,
+    "dedupeWindowMinutes": 240,
+    "nowThreshold": 8,
+    "todayThreshold": 5
+  },
+  "families": {
+    "review_requested": {
+      "label": "Review requested",
+      "time": 3, "consequence": 3, "actionable": 2, "fp": 0.05, "window": 2880,
+      "do": "Someone is blocked until you look. Twenty minutes now saves them a day."
+    },
+    "ci_failed": {
+      "label": "CI failed on your branch",
+      "time": 4, "consequence": 3, "actionable": 2, "fp": 0.20, "window": 480,
+      "do": "Read the first failing step, not the last. One in five of these is flake — if it is, say so in the PR so the next person does not re-run it."
+    },
+    "security_alert": {
+      "label": "Security advisory",
+      "time": 4, "consequence": 4, "actionable": 2, "fp": 0.15, "window": 10080,
+      "do": "Check whether the vulnerable path is one you actually call before you panic or ignore it."
+    },
+    "mentioned": {
+      "label": "You were @-mentioned",
+      "time": 2, "consequence": 2, "actionable": 2, "fp": 0.25, "window": 1440,
+      "do": "Read it. Most mentions want an acknowledgement, not an answer."
+    },
+    "assigned": {
+      "label": "Assigned to you",
+      "time": 2, "consequence": 3, "actionable": 2, "fp": 0.05, "window": 10080,
+      "do": "Accept it or hand it back today. An unacknowledged assignment is a silent blocker."
+    },
+    "review_comment": {
+      "label": "Comment on your PR",
+      "time": 2, "consequence": 2, "actionable": 2, "fp": 0.20, "window": 2880,
+      "do": "Answer or push a fix. A PR with an unanswered comment stops moving."
+    },
+    "author_activity": {
+      "label": "Activity on something you opened",
+      "time": 1, "consequence": 2, "actionable": 2, "fp": 0.35, "window": 4320,
+      "do": "Skim. You opened it, so you are the one who knows if this matters."
+    },
+    "state_change": {
+      "label": "Merged / closed",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.60, "window": 10080,
+      "do": "No action. This is a receipt, not a request."
+    },
+    "subscribed": {
+      "label": "Subscribed thread",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.70, "window": 10080,
+      "do": "If you never act on these, unwatch the repo. The fix is a filter, not a faster read."
+    },
+    "release": {
+      "label": "New release",
+      "time": 1, "consequence": 1, "actionable": 1, "fp": 0.50, "window": 20160,
+      "do": "Weekly batch. Read the breaking-changes section and nothing else."
+    },
+    "bot_noise": {
+      "label": "Dependency bot",
+      "time": 1, "consequence": 1, "actionable": 0, "fp": 0.80, "window": 20160,
+      "do": "Batch these into one sitting a week. Reading them one at a time is the whole problem."
+    }
+  }
+}

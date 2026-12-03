@@ -1,0 +1,166 @@
+{
+  "_note": "Synthetic. Invented repos, titles and people — not anyone real inbox. Produced from tests/fixtures/github-notifications.json by the GitHub adapter.",
+  "_reference_now": "2026-12-03T14:20:00Z",
+  "alerts": [
+    {
+      "family": "review_requested",
+      "at": "2026-12-03T12:50:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/pulls/441",
+      "title": "Add retry backoff to the uploader",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "review_requested",
+      "at": "2026-12-03T13:08:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/pulls/441",
+      "title": "Add retry backoff to the uploader",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "security_alert",
+      "at": "2026-12-03T08:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/103",
+      "title": "Critical severity in tar-fs",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "ci_failed",
+      "at": "2026-12-03T13:56:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/check-suites/9001",
+      "title": "CI workflow failed for main",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "mentioned",
+      "at": "2026-12-03T12:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/105",
+      "title": "@you any idea why the staging deploy hangs?",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "assigned",
+      "at": "2026-12-02T12:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/430",
+      "title": "Flaky test: uploader timeout under load",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "review_comment",
+      "at": "2026-12-03T13:32:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/pulls/441",
+      "title": "Add retry backoff to the uploader",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "author_activity",
+      "at": "2026-12-02T08:20:00Z",
+      "thread": "https://api.github.com/repos/acme/docs/issues/108",
+      "title": "Docs: document the new env vars",
+      "where": "acme/docs",
+      "_synthetic": true
+    },
+    {
+      "family": "bot_noise",
+      "at": "2026-12-03T09:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/109",
+      "title": "Bump actions/checkout from 4 to 5",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "release",
+      "at": "2026-12-01T12:20:00Z",
+      "thread": "https://api.github.com/repos/vendor/sdk/issues/110",
+      "title": "v2.14.0",
+      "where": "vendor/sdk",
+      "_synthetic": true
+    },
+    {
+      "family": "bot_noise",
+      "at": "2026-12-03T02:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/111",
+      "title": "Bump lodash from 4.17.20 to 4.17.21",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "bot_noise",
+      "at": "2026-12-03T01:50:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/112",
+      "title": "Bump semver from 7.3.5 to 7.5.4",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "bot_noise",
+      "at": "2026-12-03T01:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/113",
+      "title": "Bump ws from 8.2.0 to 8.17.1",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "subscribed",
+      "at": "2026-11-30T16:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/114",
+      "title": "Weekly digest: repository activity",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "review_requested",
+      "at": "2026-11-30T15:20:00Z",
+      "thread": "https://api.github.com/repos/acme/billing/issues/115",
+      "title": "Rework the billing webhook handler",
+      "where": "acme/billing",
+      "_synthetic": true
+    },
+    {
+      "family": "mentioned",
+      "at": "2026-11-30T06:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/116",
+      "title": "Thoughts on dropping Node 18?",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "review_comment",
+      "at": "2026-12-03T11:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/430",
+      "title": "Flaky test: uploader timeout under load",
+      "where": "acme/platform",
+      "_synthetic": true
+    },
+    {
+      "family": "ci_failed",
+      "at": "2026-12-03T05:20:00Z",
+      "thread": "https://api.github.com/repos/acme/billing/issues/118",
+      "title": "CI workflow failed for pr-442",
+      "where": "acme/billing",
+      "_synthetic": true
+    },
+    {
+      "family": "state_change",
+      "at": "2026-12-02T05:20:00Z",
+      "thread": "https://api.github.com/repos/acme/docs/issues/119",
+      "title": "Fix typo in README",
+      "where": "acme/docs",
+      "_synthetic": true
+    },
+    {
+      "family": "subscribed",
+      "at": "2026-12-02T18:20:00Z",
+      "thread": "https://api.github.com/repos/acme/platform/issues/120",
+      "title": "Nightly job summary",
+      "where": "acme/platform",
+      "_synthetic": true
+    }
+  ]
+}

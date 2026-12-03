@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""A weekly digest of what several dozen feeds published, in one email.
+
+Reads the feeds in feeds.json, drops anything older than the window, collapses
+near-duplicate headlines so four outlets running the same story become one
+entry, ranks what is left, groups it by topic, and writes a dated markdown
+file. Optionally mails it.
+
+The ranking is deliberately mechanical and shows its working on every item:
+recency, how primary the source is, how many of your own keywords it hit, and
+how many independent outlets carried it. Nothing here is a judgement about
+whether a story is good. It is a reading queue in a sensible order, not an
+editor.
+
+Standard library only, so CI needs no install step and nothing to maintain.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from typing import NamedTuple
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+
+UA = "feed-digest/1.0 (+https://github.com/Wiggy-eth/signal-tools)"
+TIMEOUT = 25
+
+# How close a source is to the thing itself. A central bank announcing a rate
+# decision outranks four newspapers reporting that it did.
+SOURCE_WEIGHT = {
+    "primary": 3,       # the body that did the thing: a central bank, an agency, a filing
+    "research": 3,      # a paper, a dataset, a statistical release
+    "major_press": 2,   # a newsroom with a corrections policy
+    "trade_press": 1,   # covers one industry closely
+    "blog": 1,          # one person with an opinion, sometimes the best source there is
+    "aggregator": 1,    # a feed of other people's links
+}
+
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "in",
+    "is", "it", "its", "new", "of", "on", "or", "that", "the", "this", "to",
+    "what", "when", "why", "with", "you", "your",
+}
+
+
+# ---------------------------------------------------------------- fetch/parse
+
+class Fetched(NamedTuple):
+    """Body, or the reason there is no body.
+
+    The first live run printed nine failures and not one feed name, because
+    progress went to stdout and errors went to stderr and CI interleaved them
+    into two useless blocks. A diagnostic that does not name its subject is
+    not a diagnostic.
+    """
+    body: bytes | None
+    error: str = ""
+
+
+def fetch(url: str) -> Fetched:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return Fetched(r.read())
+    except urllib.error.HTTPError as e:
+        return Fetched(None, f"HTTP {e.code}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return Fetched(None, f"{type(e).__name__}: {e}".split(chr(10))[0][:80])
+
+
+def _text(el) -> str:
+    return re.sub(r"\s+", " ", "".join(el.itertext())).strip() if el is not None else ""
+
+
+def first(kids: dict, *names: str):
+    """An ElementTree element with no children is FALSY, so `a or b` silently
+    drops a populated <description>. Always pick by explicit None check."""
+    for n in names:
+        if kids.get(n) is not None:
+            return kids[n]
+    return None
+
+
+def _strip_tags(s: str) -> str:
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = (s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+          .replace("&quot;", '"').replace("&#39;", "'").replace("&nbsp;", " "))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def parse_date(raw: str) -> dt.datetime | None:
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        d = parsedate_to_datetime(raw)
+        return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError, IndexError):
+        pass
+    for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d"):
+        try:
+            d = dt.datetime.strptime(raw.replace("Z", "+0000") if fmt.endswith("%z") else raw, fmt)
+            return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def parse_feed(blob: bytes) -> list[dict] | None:
+    """Handle RSS 2.0 and Atom without a third-party parser.
+
+    Returns None when the body is not a feed at all. A tap that answers with
+    an HTML error page is dead; before this returned [], and the digest
+    counted it among the living.
+    """
+    try:
+        root = ET.fromstring(blob)
+    except ET.ParseError:
+        return None
+
+    # A well-formed HTML error page parses as XML perfectly happily and yields
+    # zero items, which is indistinguishable from a quiet feed unless you look
+    # at the root tag. <rss>, <feed> (Atom) and <RDF> (RSS 1.0) are feeds.
+    if root.tag.split("}")[-1] not in ("rss", "feed", "RDF"):
+        return None
+
+    def tag(el):
+        return el.tag.split("}")[-1]
+
+    items: list[dict] = []
+    for el in root.iter():
+        t = tag(el)
+        if t not in ("item", "entry"):
+            continue
+        kids = {tag(k): k for k in el}
+        title = _text(kids.get("title"))
+        if not title:
+            continue
+        link = ""
+        for k in el:
+            if tag(k) == "link":
+                link = (k.get("href") or _text(k) or "").strip()
+                if link:
+                    break
+        summary = _strip_tags(_text(first(kids, "description", "summary", "content", "encoded")))
+        raw_date = _text(first(kids, "pubDate", "published", "updated", "date"))
+        items.append({
+            "title": _strip_tags(title),
+            "url": link,
+            "summary": summary[:600],
+            "published": parse_date(raw_date),
+        })
+    return items
+
+
+# ------------------------------------------------------------------ dedupe
+
+def tokens(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in STOPWORDS and len(w) > 2}
+
+
+def jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def dedupe(signals: list[dict], threshold: float = 0.6) -> list[dict]:
+    """Collapse near-duplicate headlines. Repetition across sources is evidence,
+    so the surviving record counts how many distinct sources carried it."""
+    clusters: list[dict] = []
+    for s in signals:
+        tk = tokens(s["title"])
+        for c in clusters:
+            same_url = s["url"] and s["url"] == c["url"]
+            if same_url or jaccard(tk, c["_tokens"]) >= threshold:
+                c["dupe_count"] += 1
+                if s["source"] not in c["also_in"] and s["source"] != c["source"]:
+                    c["also_in"].append(s["source"])
+                # keep the most authoritative copy as the canonical one
+                if SOURCE_WEIGHT.get(s["source_class"], 0) > SOURCE_WEIGHT.get(c["source_class"], 0):
+                    c.update({k: s[k] for k in ("title", "url", "summary", "source", "source_class", "topic", "published")})
+                    c["_tokens"] = tk
+                break
+        else:
+            c = dict(s)
+            c["_tokens"] = tk
+            c["dupe_count"] = 1
+            c["also_in"] = []
+            clusters.append(c)
+    return clusters
+
+
+# ------------------------------------------------------------------- scoring
+
+def lexicon_hits(text: str, lexicon: dict[str, list[str]]) -> list[str]:
+    low = text.lower()
+    return sorted({name for name, words in lexicon.items() if any(w in low for w in words)})
+
+
+def score(sig: dict, now: dt.datetime, cfg: dict) -> dict:
+    """Mechanical pre-score out of 12. Four components, each stated."""
+    hay = f"{sig['title']} {sig['summary']}"
+    keywords = lexicon_hits(hay, cfg["keyword_lexicon"])
+
+    age_days = None
+    if sig["published"]:
+        age_days = max(0.0, (now - sig["published"]).total_seconds() / 86400)
+    recency = 3 if age_days is not None and age_days <= 2 else \
+              2 if age_days is not None and age_days <= 5 else \
+              1 if age_days is not None and age_days <= 10 else 0
+
+    src = SOURCE_WEIGHT.get(sig["source_class"], 1)
+    keyword = min(3, len(keywords) * 2)
+    repetition = min(3, sig["dupe_count"] - 1 + len(sig["also_in"]))
+
+    sig.update({
+        "keywords": keywords,
+        "age_days": round(age_days, 1) if age_days is not None else None,
+        "s_recency": recency,
+        "s_source": src,
+        "s_keyword": keyword,
+        "s_repetition": repetition,
+        "score": recency + src + keyword + repetition,
+        "id": "#" + hashlib.sha1(sig["title"].lower().encode()).hexdigest()[:6].upper(),
+    })
+    return sig
+
+
+# ------------------------------------------------------------------ rendering
+
+def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, total_seen: int) -> str:
+    thr = cfg.get("surface_threshold", 5)
+    surfaced = [s for s in signals if s["score"] >= thr]
+    quiet = [s for s in signals if s["score"] < thr]
+    topics = cfg.get("topics", {})
+    L: list[str] = []
+    A = L.append
+
+    A(f"# Digest — {now:%A %-d %B %Y}")
+    A("")
+    A(f"{total_seen} items across {len(cfg['feeds'])} feeds. "
+      f"{len(signals)} after collapsing duplicates. "
+      f"**{len(surfaced)} worth your time.**")
+    A("")
+    A("Ranked on four things, all of them shown per item: how recent it is, how "
+      "close the source is to the thing itself, how many of your keywords it "
+      "hit, and how many independent outlets carried it. That is all the "
+      "ranking is — a reading order, not an opinion.")
+    A("")
+
+    if broken:
+        A(f"**Did not answer this run:** {', '.join(broken)}. "
+          "Reported, never substituted — a digest that quietly shrinks is worse "
+          "than one that says what it missed.")
+        A("")
+
+    blocked = cfg.get("blocked", [])
+    if blocked:
+        A(f"**{len(blocked)} feeds are known-shut and were not attempted:** "
+          + ", ".join(b["name"] for b in blocked)
+          + f" (last probed {max(b.get('last_probed', '?') for b in blocked)}).")
+        A("")
+
+    A("---")
+    A("")
+
+    if not surfaced:
+        A("_Nothing cleared the threshold this week. That is a real answer, not "
+          "a failure — a quiet week is allowed to look quiet._")
+        A("")
+
+    # Grouped by topic, because four unrelated subjects in one ranked list is
+    # a list nobody reads to the bottom of.
+    order = list(topics) or sorted({s.get("topic", "other") for s in surfaced})
+    for topic in order:
+        here = [s for s in surfaced if s.get("topic") == topic]
+        if not here:
+            continue
+        A(f"## {topics.get(topic, {}).get('label', topic.title())}")
+        A("")
+        for s in sorted(here, key=lambda x: -x["score"]):
+            A(f"### {s['title']}")
+            A("")
+            A(f"`{s['score']}/12` · {s['source']}"
+              + (f" · {s['age_days']}d old" if s["age_days"] is not None else " · undated"))
+            A("")
+            if s["summary"]:
+                A(f"> {s['summary'][:320]}")
+                A("")
+            bits = [
+                f"recency {s['s_recency']}/3",
+                f"source {s['s_source']}/3 ({s['source_class']})",
+                f"keywords {s['s_keyword']}/3"
+                + (f" ({', '.join(s['keywords'])})" if s["keywords"] else " (none)"),
+                f"spread {s['s_repetition']}/3"
+                + (f" (also: {', '.join(s['also_in'])})" if s["also_in"] else " (one outlet)"),
+            ]
+            A("<sub>" + " · ".join(bits) + "</sub>")
+            A("")
+            if s["url"]:
+                A(f"[Read it]({s['url']})")
+                A("")
+        A("")
+
+    A("---")
+    A("")
+    A("## Everything else")
+    A("")
+    if quiet:
+        A("<details><summary>" + f"{len(quiet)} items below the threshold" + "</summary>")
+        A("")
+        for s in sorted(quiet, key=lambda x: -x["score"]):
+            link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]
+            A(f"- `{s['score']}/12` {link} — {s['source']}")
+        A("")
+        A("</details>")
+    else:
+        A("_None._")
+    A("")
+
+    A("## Feeds")
+    A("")
+    by_src: dict[str, int] = {}
+    for s in signals:
+        by_src[s["source"]] = by_src.get(s["source"], 0) + 1
+    A("| Feed | Topic | Items | Surfaced |")
+    A("|---|---|---|---|")
+    for f in cfg["feeds"]:
+        note = next((f" ({b.split('(', 1)[1]}" for b in broken
+                     if b.startswith(f["name"] + " (")), "")
+        n = by_src.get(f["name"], 0)
+        up = len([s for s in surfaced if s["source"] == f["name"]])
+        A(f"| {f['name']}{note} | {f.get('topic', '—')} | {n} | {up} |")
+    A("")
+    A(f"<sub>Built by <code>digest/digest.py</code> at {now:%Y-%m-%d %H:%M} UTC. "
+      "Window: last "
+      f"{cfg.get('window_days', 10)} days. Threshold: {thr}/12.</sub>")
+    A("")
+    return "\n".join(L)
+
+
+# ----------------------------------------------------------------------- main
+
+def run(cfg: dict, now: dt.datetime, fetcher=fetch) -> tuple[str, list[dict], list[str]]:
+    window = dt.timedelta(days=cfg.get("window_days", 10))
+    raw: list[dict] = []
+    broken: list[str] = []
+    for f in cfg["feeds"]:
+        got = fetcher(f["url"])
+        if got.body is None:
+            broken.append(f"{f['name']} ({got.error or 'unreachable'})")
+            print(f"  DEAD  {f['name']:<24} {got.error or 'unreachable'}", file=sys.stderr)
+            continue
+        items = parse_feed(got.body)
+        if items is None:
+            broken.append(f"{f['name']} (not a feed)")
+            print(f"  DEAD  {f['name']:<24} answered, but not with XML", file=sys.stderr)
+            continue
+        print(f"  ok    {f['name']:<24} {len(items)} items", file=sys.stderr)
+        for item in items:
+            if item["published"] and (now - item["published"]) > window:
+                continue
+            item.update(source=f["name"], source_class=f.get("source_class", "trade_press"),
+                        topic=f.get("topic", "other"))
+            raw.append(item)
+    signals = [score(s, now, cfg) for s in dedupe(raw)]
+    return render(signals, broken, cfg, now, len(raw)), signals, broken
+
+
+def check_feeds(cfg: dict) -> int:
+    """Probe every configured feed, and every candidate under test, by name.
+
+    The point is to replace a dead URL with one that has been observed to
+    work, rather than with another guess. Candidates live in the config under
+    "candidates" and are deleted once one of them has been promoted.
+    """
+    rows: list[tuple[str, str, str]] = []
+    targets = ([(f["name"], f["url"], "live") for f in cfg["feeds"]]
+               + [(c["name"], c["url"], "candidate") for c in cfg.get("candidates", [])])
+
+    for name, url, kind in targets:
+        got = fetch(url)
+        if got.body is None:
+            rows.append((kind, name, f"DEAD    {got.error}"))
+            continue
+        items = parse_feed(got.body)
+        if items is None:
+            rows.append((kind, name, "DEAD    answered, but not with a feed"))
+        elif not items:
+            rows.append((kind, name, "EMPTY   parsed as a feed, zero items"))
+        else:
+            newest = max((i["published"] for i in items if i["published"]), default=None)
+            age = f", newest {(dt.datetime.now(dt.timezone.utc) - newest).days}d old" if newest else ""
+            rows.append((kind, name, f"OK      {len(items)} items{age}"))
+
+    width = max(len(n) for _, n, _ in rows)
+    for kind in ("live", "candidate"):
+        subset = [r for r in rows if r[0] == kind]
+        if not subset:
+            continue
+        print(f"\n{kind.upper()} FEEDS")
+        for _, name, verdict in subset:
+            print(f"  {name:<{width}}  {verdict}")
+
+    live_rows = [r for r in rows if r[0] == "live"]
+    dead = [n for k, n, v in live_rows if not v.startswith("OK")]
+    print(f"\n{len(live_rows) - len(dead)} of {len(live_rows)} live feeds answered.")
+    if dead:
+        print("Dead: " + ", ".join(dead))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "feeds.json"))
+    ap.add_argument("--out-dir", default=os.path.join(os.path.dirname(__file__), "..", "archive"))
+    ap.add_argument("--email", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="print, write nothing")
+    ap.add_argument("--check-feeds", action="store_true",
+                    help="probe every feed and candidate URL and report, fetch nothing else")
+    args = ap.parse_args()
+
+    with open(args.config) as fh:
+        cfg = json.load(fh)
+    if args.check_feeds:
+        return check_feeds(cfg)
+
+    now = dt.datetime.now(dt.timezone.utc)
+    md, signals, broken = run(cfg, now)
+
+    if args.dry_run:
+        print(md)
+        return 0
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    path = os.path.join(args.out_dir, f"{now:%Y-%m-%d}.md")
+    with open(path, "w") as fh:
+        fh.write(md)
+    print(f"\nwrote {path} — {len(signals)} signals, {len(broken)} feeds unreachable")
+
+    if args.email:
+        send_email(f"Digest — {now:%Y-%m-%d}", md)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

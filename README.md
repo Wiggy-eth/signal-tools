@@ -1,0 +1,135 @@
+# signal-tools
+
+Three small automations I built because I wanted them, not because anything
+asked for them.
+
+[![tests](https://github.com/Wiggy-eth/signal-tools/actions/workflows/tests.yml/badge.svg)](https://github.com/Wiggy-eth/signal-tools/actions/workflows/tests.yml)
+[![digest](https://github.com/Wiggy-eth/signal-tools/actions/workflows/digest.yml/badge.svg)](https://github.com/Wiggy-eth/signal-tools/actions/workflows/digest.yml)
+
+| | What it does | Run it |
+|---|---|---|
+| **[digest](digest/)** | Reads 21 feeds across finance, politics, environment and tech. Collapses the same story told by four outlets into one entry, ranks the rest, groups by topic, emails you the result on Monday. | GitHub Actions, weekly |
+| **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
+| **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
+
+**100 tests.** No dependencies — Python standard library and plain Node, so
+there is nothing to install and nothing to keep up to date.
+
+```bash
+cd tests && python3 -m unittest discover    # 69
+node tests/triage.test.js                   # 31
+```
+
+---
+
+## digest
+
+A Monday email instead of forty open tabs.
+
+```bash
+python3 digest/digest.py --dry-run
+```
+
+The ranking is four things it can count honestly, shown on every single item:
+
+```
+recency 3/3 · source 3/3 (primary) · keywords 2/3 (rates_inflation, canada) · spread 2/3 (also: CNBC, The Hill)
+```
+
+It does **not** try to tell you what is interesting. It gives you a reading
+order and shows its working. Anything that would require judgement is left
+out rather than faked.
+
+Two decisions worth knowing about:
+
+- **A feed that fails is named, never substituted.** A digest that quietly
+  shrinks is worse than one that says what it missed.
+- **The source class is about proximity, not prestige.** A central bank
+  announcing a rate decision outranks four newspapers reporting that it did.
+
+[More →](digest/)
+
+## receipts
+
+Run this before you publish anything with a number in it.
+
+```bash
+python3 receipts/receipts.py --scan --explain post.md
+```
+
+```
+line   11  hand-waving   Studies show
+           Studies show that developers context-switch less when CI is fast.
+           → Name the study, or drop the appeal. An unnamed authority adds no
+             weight and invites "which ones?".
+line   15  number        $1,200
+           Our bill went from $1,200 to $340 a month.
+           → Say where it came from, or cut it. A number with no source is the
+             single easiest thing for a reader to catch you on.
+```
+
+That is **scan mode**: no setup, no config, works on any text file. It tells
+you which sentences someone could ask you to back up. Nothing is wrong — it is
+a list of what you are on the hook for.
+
+There is also a **gate mode** that requires each claim to be declared with a
+source and a date, and exits non-zero otherwise, for anywhere that being wrong
+in public is expensive.
+
+What it cannot do is tell you whether a claim is *true*. That needs you opening
+the source. It checks that every assertion is accounted for, which is the part
+a program can own. `--stale 180` exists because "I checked it once" decays.
+
+[More →](receipts/)
+
+## triage
+
+Four questions about every notification: how fast does this start costing
+something, what does it cost, can you actually do anything about it, and how
+often has this kind turned out to be nothing.
+
+The sample GitHub inbox: **20 notifications in, 3 worth interrupting you,
+3 that you missed the window on, 7 held back with a reason each.**
+
+The weights live in [`triage/families/*.json`](triage/families/), not in the
+code — they are opinions about your own inbox, written where you can change
+them. Adapters map a real app onto the engine in about thirty lines; GitHub
+and a generic CSV/JSON one ship, and
+[the contract is documented](triage/adapters/).
+
+```bash
+gh api "/notifications?all=false&per_page=50" > inbox.json
+```
+
+```bash
+node triage/adapters/github.js inbox.json
+```
+
+[Live tool](https://wiggy-eth.github.io/signal-tools/triage/) · [More →](triage/)
+
+---
+
+## Things that went wrong, which is the interesting part
+
+**An ElementTree element with no children is falsy in Python.** So
+`kids.get("description") or kids.get("summary")` returned nothing for every
+item in every feed — empty summaries, no dates, a date window filtering on
+nothing. The code looked fine. A test asserting that one known fixture item had
+a summary is what found it.
+
+**The first live run disagreed with the entire offline suite.** Eight of
+sixteen feeds in the first version of this were shut to automated clients. No
+offline test could have known. Worse, the ones answering 403 with a well-formed
+HTML page were *parsing as valid XML with zero items* — indistinguishable from a
+feed having a quiet week. The parser now requires a `<rss>`, `<feed>` or `<RDF>`
+root, and `--check-feeds` probes every URL so a dead one gets replaced with a
+URL observed to work rather than with another guess.
+
+**The triage engine shipped a row that contradicted itself**, saying *not
+actionable* in the reason and *pull it up and review it* in the recommendation.
+A test that reads the engine's own output looking for contradictions caught it.
+That test is still there.
+
+## Licence
+
+MIT. Take any of it.
