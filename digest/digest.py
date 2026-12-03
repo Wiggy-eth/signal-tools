@@ -356,9 +356,25 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
     # you cannot tell from the top of it whether anything happened. Whatever
     # is further down, the first screen now answers that. The method moved to
     # the bottom, where it is still stated in full and no longer in the way.
-    headline = sorted(surfaced, key=lambda x: -x["score"])[:cfg.get("top_stories", 3)]
+    # Opinion columns score like reporting — recent, keyword-dense, from a
+    # major outlet — and the first live run put a Guardian comment piece at
+    # number one. The marker is the URL, which is the only honest signal
+    # available: a paper that files commentary under /commentisfree/ has
+    # labelled it for us. They still appear in their topic; they are just
+    # not the thing the week is summarised by.
+    markers = cfg.get("opinion_markers", [])
+    ranked = sorted(surfaced, key=lambda x: -x["score"])
+    reported = [s for s in ranked
+                if not any(mk in (s["url"] or "") for mk in markers)]
+    headline = (reported or ranked)[:cfg.get("top_stories", 3)]
     if headline:
         A("## Top stories")
+        A("")
+        # Named for what it is. This is the top of the ranking, and the
+        # ranking counts recency, proximity, keywords and spread. It has no
+        # way to know what mattered, and saying so costs one line.
+        A("<sub>Highest scoring of the week. The ranking counts; it does not "
+          "judge.</sub>")
         A("")
         for i, s in enumerate(headline, 1):
             link = f"[{s['title']}]({s['url']})" if s["url"] else s["title"]

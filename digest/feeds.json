@@ -6,6 +6,13 @@
   "max_items_per_feed": 30,
   "max_rest_shown": 40,
   "top_stories": 3,
+  "opinion_markers": [
+    "/commentisfree/",
+    "/opinion/",
+    "/editorial/",
+    "/columnists/",
+    "/analysis/"
+  ],
   "markets": {
     "window_days": 7,
     "show_each_way": 3,

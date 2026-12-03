@@ -733,6 +733,33 @@ class TestTheOverview(unittest.TestCase):
         best = max(scored, key=lambda x: x["score"])
         self.assertIn(best["title"], head)
 
+    def test_opinion_is_not_what_the_week_is_summarised_by(self):
+        # The first live run opened with a Guardian comment piece: columns
+        # score like reporting, because recency and keyword density do not
+        # know the difference.
+        cfg, scored = self._scored()
+        cfg = dict(cfg, opinion_markers=["/commentisfree/"])
+        top = max(scored, key=lambda x: x["score"])
+        top["url"] = "https://example.org/commentisfree/hot-take"
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        head = md.split("## Top stories")[1].split("\n## ")[0]
+        self.assertNotIn("commentisfree", head)
+        self.assertIn(top["title"], md, "it is excluded from the top, not from the digest")
+
+    def test_an_all_opinion_week_still_gets_a_top_block(self):
+        # Falling back is better than an empty overview with no explanation.
+        cfg, scored = self._scored()
+        cfg = dict(cfg, opinion_markers=["/"])
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        self.assertIn("## Top stories", md)
+        self.assertIn("](https://example.org/", md.split("## Top stories")[1])
+
+    def test_the_top_block_does_not_claim_to_know_what_mattered(self):
+        cfg, scored = self._scored()
+        md = ss.render(scored, [], cfg, NOW, len(scored))
+        head = md.split("## Top stories")[1].split("\n## ")[0]
+        self.assertIn("does not judge", head)
+
     def test_the_overview_comes_before_the_first_topic_section(self):
         cfg, scored = self._scored()
         md = ss.render(scored, [], cfg, NOW, len(scored))
