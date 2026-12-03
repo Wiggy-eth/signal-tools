@@ -261,12 +261,34 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime, 
     # Above the threshold is "worth reading". The top few per topic is what
     # actually fits in an email someone reads on a Monday. The first live run
     # surfaced 684 items, which is not a digest.
+    # And no single outlet may own a topic. arXiv cs.AI filled all six
+    # Technological slots in one run — fresh, primary-class and keyword-dense,
+    # so it beat Hacker News and The Verge on every component. Correct by the
+    # arithmetic, useless as a digest.
+    per_source = cfg.get("max_per_source_per_topic", 2)
+
     eligible = [s for s in signals if s["score"] >= thr]
     surfaced, overflow = [], []
     for t in (list(topics) or sorted({s.get("topic", "other") for s in eligible})):
         here = sorted([s for s in eligible if s.get("topic") == t], key=lambda x: -x["score"])
-        surfaced += here[:per_topic]
-        overflow += here[per_topic:]
+        picked, seen, passed_over = [], {}, []
+        for sig in here:
+            if len(picked) >= per_topic:
+                break
+            src = sig["source"]
+            if seen.get(src, 0) >= per_source:
+                passed_over.append(sig)
+                continue
+            seen[src] = seen.get(src, 0) + 1
+            picked.append(sig)
+        surfaced += picked
+        rest = [x for x in here if x not in picked]
+        # If the diversity rule left the topic short, fill it back up by score.
+        if len(picked) < per_topic:
+            fill = rest[:per_topic - len(picked)]
+            surfaced += fill
+            rest = [x for x in rest if x not in fill]
+        overflow += rest
     quiet = [s for s in signals if s["score"] < thr]
     L: list[str] = []
     A = L.append

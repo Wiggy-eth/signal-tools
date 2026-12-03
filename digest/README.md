@@ -22,9 +22,13 @@ Standard library only. No `pip install`, nothing to keep up to date.
    tokens, so four outlets running the same story become one entry — and keeps the
    **most primary** source as the canonical one.
 5. Scores what it can count honestly.
-5. Groups by topic and shows the top `max_per_topic` (6) in each, because the
+6. Groups by topic and shows the top `max_per_topic` (6) in each, because the
    first live run put 684 items above the threshold and that is not a digest.
-   Everything else is counted and listed, never silently dropped.
+   No more than `max_per_source_per_topic` (2) from one outlet, because the run
+   after that filled all six Technological slots with arXiv papers — fresh,
+   research-class and keyword-dense, so they beat Hacker News and The Verge on
+   every component. Correct by the arithmetic, useless as a digest.
+   Everything left out is counted and listed, never silently dropped.
 
 ## The score, and what it deliberately is not
 
@@ -104,7 +108,7 @@ just does not send.
 
 ## What the tests cover, and what they cannot
 
-41 tests: both feed formats, the window, cross-source dedupe, canonical-source
+43 tests: both feed formats, the window, cross-source dedupe, canonical-source
 selection, the score arithmetic, topic grouping, dead-feed reporting, and that
 the shipped config is internally consistent.
 

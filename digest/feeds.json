@@ -2,6 +2,7 @@
   "window_days": 7,
   "surface_threshold": 7,
   "max_per_topic": 6,
+  "max_per_source_per_topic": 2,
   "max_items_per_feed": 30,
   "max_rest_shown": 40,
   "topics": {

@@ -220,6 +220,31 @@ class TestCaps(unittest.TestCase):
         self.assertIn("7 more cleared the threshold and were left out", md)
         self.assertIn("more, highest first", md)
 
+    def test_no_single_outlet_owns_a_topic(self):
+        # arXiv filled all six Technological slots in one real run: fresh,
+        # research-class and keyword-dense, so it beat every other tech feed
+        # on every component. Correct arithmetic, useless digest.
+        cfg = dict(CFG, max_per_topic=6, max_per_source_per_topic=2, surface_threshold=0)
+        hog = [ss.score(dict(s, source="Firehose", source_class="research",
+                             topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+               for s in self._many(20)]
+        others = [ss.score(dict(s, source=f"Outlet {i}", source_class="major_press",
+                                topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+                  for i, s in enumerate(self._many(6))]
+        md = ss.render(hog + others, [], cfg, NOW, 26)
+        shown = md.split("## Everything else")[0]
+        self.assertLessEqual(shown.count("· Firehose ·"), 2)
+
+    def test_the_topic_still_fills_up_if_diversity_cannot(self):
+        # One feed and nothing else should still give you a full topic, not
+        # two items and four empty slots.
+        cfg = dict(CFG, max_per_topic=5, max_per_source_per_topic=2, surface_threshold=0)
+        only = [ss.score(dict(s, source="Sole feed", source_class="primary",
+                              topic="political", dupe_count=1, also_in=[]), NOW, cfg)
+                for s in self._many(9)]
+        md = ss.render(only, [], cfg, NOW, 9)
+        self.assertEqual(md.split("## Everything else")[0].count("### Story number"), 5)
+
     def test_the_header_says_it_is_showing_a_top_slice(self):
         cfg = dict(CFG, max_per_topic=3, surface_threshold=0)
         scored = [ss.score(dict(s, source="Fixture primary", source_class="primary",
