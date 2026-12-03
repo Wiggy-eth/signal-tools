@@ -45,9 +45,11 @@ best and worst movers over the week, so there is something to read in ten
 seconds. The first version of it opened with two paragraphs of method and
 then twenty-two article summaries, which is a reading list, not a digest.
 
-Prices come from Stooq's CSV endpoint — no key, no account, no dependency —
-and every row prints the two closing prices the percentage was computed
-from, so the arithmetic is checkable. It does not say why anything moved.
+Prices come from Yahoo's chart endpoint — no key, no account, no
+dependency — and every row prints the two closing prices the percentage was
+computed from, so the arithmetic is checkable. It does not say why anything
+moved. `--check-markets` probes every provider for every ticker and prints
+what each returned, which is how Yahoo got chosen over the first attempt.
 
 Three decisions worth knowing about:
 
@@ -136,12 +138,20 @@ feed having a quiet week. The parser now requires a `<rss>`, `<feed>` or `<RDF>`
 root, and `--check-feeds` probes every URL so a dead one gets replaced with a
 URL observed to work rather than with another guess.
 
-**Stooq answers its rate limit with HTTP 200 and a line of prose.** Which
-would have parsed as a week where every stock was flat — the same failure
-shape as the HTML-served-as-a-feed bug above, in a different tool, found
-only because that one had already happened. `parse_history` returns `None`
-for a body with no CSV header and `[]` for a real but empty window, and the
-two are tested apart.
+**The price source I picked did not survive contact with CI.** Stooq looked
+ideal — keyless CSV over HTTPS — and the whole markets feature was written
+and tested against it. Its first live probe returned `0 of 17 symbols
+usable`: Stooq serves GitHub's runners a browser HTML page instead of CSV.
+Every offline test still passed, because every offline test was fed CSV.
+
+The reason that cost an afternoon and not a wrong email is that
+`parse_history` returns `None` for a body with no CSV header rather than an
+empty list, so an HTML page could never be read as a week where every stock
+happened to be flat. That distinction was written in before the probe ran,
+on the strength of the HTML-served-as-a-feed bug above — the same mistake,
+in a different tool, one month earlier. Prices now come from Yahoo
+(17 of 17), markets.py takes a provider, and `--check-markets` reports
+every provider so the next swap is one config line.
 
 **The triage engine shipped a row that contradicted itself**, saying *not
 actionable* in the reason and *pull it up and review it* in the recommendation.

@@ -7,9 +7,15 @@ python3 digest/digest.py --dry-run        # print it, write nothing
 python3 digest/digest.py                  # write archive/YYYY-MM-DD.md
 python3 digest/digest.py --email          # ...and send it
 python3 digest/digest.py --check-feeds    # probe every URL, report by name
+python3 digest/digest.py --check-markets  # probe every ticker, every provider
 ```
 
 Standard library only. No `pip install`, nothing to keep up to date.
+
+The email opens with an overview — the three highest-scoring stories, the
+watchlist's best and worst movers for the week, and a count of which
+configured keywords recurred — then the ranked rest grouped by topic. The
+method and the dead-feed report sit at the bottom.
 
 ## What it does
 
@@ -160,3 +166,27 @@ the shipped config is internally consistent.
 
 **They cannot tell you whether a feed URL is right.** Nothing offline can. That
 is what `--check-feeds` and the first scheduled run are for.
+
+## Markets
+
+A 17-ticker watchlist, in [`feeds.json`](feeds.json) under `markets`. Each
+entry carries one symbol per provider, because they disagree:
+
+```json
+{ "label": "S&P 500", "stooq": "^spx", "yahoo": "^GSPC" }
+```
+
+`provider` picks one. `--check-markets` probes **every** provider for every
+ticker and prints what each returned, so the choice is made from observed
+behaviour rather than a guess — which matters, because the first provider
+chosen here returned 0 of 17 from CI while passing every offline test.
+
+The change is computed from two closes: the last close before the window
+opens, and the last close inside it. Both are printed next to the
+percentage. Reaching back past the window is deliberate — a Monday digest
+still needs something to compare against across a long weekend.
+
+`parse_yahoo` and `parse_history` both return `None` for a body that is not
+a price series and `[]` for a real answer with no trading days in it. Those
+two are not the same thing, and collapsing them is how a blocked endpoint
+turns into a week where every stock was flat.

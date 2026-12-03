@@ -9,7 +9,7 @@
   "markets": {
     "window_days": 7,
     "show_each_way": 3,
-    "_note": "Each entry carries a symbol per provider, because they disagree: Stooq wants aapl.us and ^spx, Yahoo wants AAPL and ^GSPC. 'provider' picks one; `--check-markets` probes every one and prints what each returns. A ticker that does not answer is named in the email, never dropped.",
+    "_note": "Each entry carries a symbol per provider, because they disagree: Yahoo wants AAPL and ^GSPC, Stooq wants aapl.us and ^spx. Yahoo is the provider because it is the one that answers: a live probe on 2026-12-03 got 17 of 17 from Yahoo and 0 of 17 from Stooq, which serves GitHub's runners an HTML page instead of CSV. Stooq is kept as a second provider so --check-markets can re-test it. A ticker that does not answer is named in the email, never dropped.",
     "watchlist": [
       {
         "label": "S&P 500",
