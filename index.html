@@ -84,17 +84,25 @@ main{padding-top:1.2rem}
 }
 .card.below{opacity:.72}
 .card .body{padding:.85rem .95rem 1rem}
-.shot{display:block;position:relative;aspect-ratio:16/9;background:var(--chip);
+.shot{display:block;position:relative;aspect-ratio:2/1;background:var(--chip);
   overflow:hidden;border-bottom:1px solid var(--line)}
-.shot img{width:100%;height:100%;object-fit:cover;display:block;
-  transition:transform .35s ease}
+/* Positioned, so it paints above the placeholder beneath it. A static img
+   loses to an absolutely positioned sibling whatever the DOM order says,
+   which hid every picture on the first attempt. */
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  display:block;transition:transform .35s ease}
 .card:hover .shot img{transform:scale(1.03)}
-/* No picture in the feed: a generated block, so the grid stays even and
-   nothing looks broken. The hue comes from the source name, so one outlet
-   is always the same colour. */
-.ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:.7rem .8rem;
-  font-size:.82rem;font-weight:650;color:#fff;letter-spacing:.01em;
-  text-shadow:0 1px 2px rgba(0,0,0,.35)}
+/* No picture in the feed — about half of them, and no amount of parsing
+   changes that: CNBC, TechCrunch and arXiv simply do not put one there.
+   So the stand-in is quiet rather than loud. The hue comes from the source
+   name, so one outlet is always the same tint, but at this saturation it
+   reads as "no picture" instead of as a coloured brick. */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:.7rem 1rem;font-size:.86rem;font-weight:600;letter-spacing:.02em;
+  text-align:center;background:hsl(var(--h) 34% 93%);color:hsl(var(--h) 28% 34%)}
+@media (prefers-color-scheme:dark){
+  .ph{background:hsl(var(--h) 16% 17%);color:hsl(var(--h) 22% 62%)}
+}
 .card h2{font-size:1rem;line-height:1.35;margin:0 0 .35rem;font-weight:650}
 .card h2 a{text-decoration:none;background-image:linear-gradient(var(--accent),var(--accent));
   background-size:100% 1px;background-repeat:no-repeat;background-position:0 100%;padding-bottom:1px}
@@ -247,9 +255,7 @@ function shot(s){
   if (s.url){ box.href = s.url; box.rel = "noopener"; box.tabIndex = -1;
     box.setAttribute("aria-hidden", "true"); }
   const ph = el("div", "ph", s.source);
-  const h = hue(s.source);
-  ph.style.background =
-    "linear-gradient(145deg,hsl(" + h + " 42% 38%),hsl(" + ((h + 40) % 360) + " 38% 26%))";
+  ph.style.setProperty("--h", hue(s.source));
   box.append(ph);
   if (s.image){
     const img = el("img");
