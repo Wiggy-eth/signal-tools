@@ -797,6 +797,60 @@ def email_markdown(data: dict, cfg: dict) -> str:
 # the plumbing. Small on purpose — it handles what render() actually emits and
 # nothing else, because a general markdown parser is a dependency and a whole
 # class of bugs for a document whose author is the function upstairs.
+# ----------------------------------------------------------------- the floor
+
+def check_floors(data: dict, cfg: dict) -> list[str]:
+    """What has to still be true for a run to count as a good one.
+
+    A run that publishes is not the same as a run that worked. Every failure
+    this project can have is already named somewhere — a dead feed in
+    `broken`, a dead ticker in `markets.failures`, a broken image parser in a
+    coverage that quietly goes to nothing — but naming it on a page nobody
+    is reading that week is not telling anyone. These are the lines that,
+    once crossed, make the run go red, so a slow decay has to announce
+    itself instead of waiting to be noticed.
+
+    Returns the breaches, in the order a reader would want them. Empty is
+    healthy. A floor that is not configured is not policed: leaving one out
+    has to be a decision somebody made, not a default that drifted in.
+    """
+    floors = cfg.get("floors") or {}
+    out: list[str] = []
+
+    answering = data["counts"]["feeds"] - len(data["broken"])
+    want = floors.get("feeds_answering")
+    if want is not None and answering < want:
+        named = ", ".join(data["broken"]) or "none named"
+        out.append(f"only {answering} of {data['counts']['feeds']} feeds answered, "
+                   f"floor is {want} — {named}")
+
+    want = floors.get("eligible")
+    if want is not None and data["counts"]["eligible"] < want:
+        out.append(f"only {data['counts']['eligible']} items cleared the threshold of "
+                   f"{data['threshold']}/{data['max_score']}, floor is {want}")
+
+    m = data.get("markets") or {}
+    want = floors.get("tickers_priced")
+    if want is not None:
+        priced = len(m.get("moves") or [])
+        if priced < want:
+            named = ", ".join(m.get("failures") or []) or "none named"
+            out.append(f"only {priced} tickers priced, floor is {want} — {named}")
+
+    want = floors.get("image_share")
+    if want is not None:
+        shown = [s for s in data["signals"] if s["above"]]
+        share = (sum(1 for s in shown if s.get("image")) / len(shown)) if shown else 0.0
+        if share < want:
+            # Half of these feeds carry no picture and never will, so this
+            # floor is low on purpose: it is here to catch the parser
+            # breaking, not to argue with the feeds.
+            out.append(f"only {share:.0%} of the items above the threshold have a "
+                       f"picture, floor is {want:.0%} — the image parser may have broken")
+
+    return out
+
+
 # ------------------------------------------------------------- the HTML mail
 
 # A mail client is not a browser. There is no JavaScript in any of them, so
@@ -1459,6 +1513,8 @@ def main() -> int:
                     help="probe every feed and candidate URL and report, fetch nothing else")
     ap.add_argument("--check-markets", action="store_true",
                     help="probe every watchlist symbol and report, fetch nothing else")
+    ap.add_argument("--check-floors", action="store_true",
+                    help="re-read the published digest and fail if it decayed")
     ap.add_argument("--check-images", action="store_true",
                     help="report picture coverage per feed, and the raw XML of those with none")
     args = ap.parse_args()
@@ -1471,6 +1527,26 @@ def main() -> int:
         return check_markets(cfg)
     if args.check_images:
         return check_images(cfg)
+    if args.check_floors:
+        # Reads what was published rather than rebuilding it, so the thing
+        # being judged is the thing that went out. Runs after the commit, so
+        # a bad week is still recorded; the run going red is the point.
+        site = os.path.join(args.site_dir, "latest.json")
+        try:
+            with open(site) as fh:
+                published = json.load(fh)
+        except OSError as e:
+            print(f"floors: cannot read {site} — {e}", file=sys.stderr)
+            return 1
+        breaches = check_floors(published, cfg)
+        if not breaches:
+            print("floors: all clear")
+            return 0
+        for line in breaches:
+            print(f"floors: {line}", file=sys.stderr)
+        print(f"\n{len(breaches)} floor(s) crossed. The digest was still written "
+              f"and committed — this is the alarm, not a rollback.", file=sys.stderr)
+        return 1
 
     now = dt.datetime.now(dt.timezone.utc)
     md, signals, broken, data = build(cfg, now)

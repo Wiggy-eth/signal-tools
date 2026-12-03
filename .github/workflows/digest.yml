@@ -120,3 +120,12 @@ jobs:
           fi
           git commit -m "Digest $(date -u +%Y-%m-%d)"
           git push
+
+      # Last, so a bad week is still written, committed and pushed before the
+      # run goes red. Publishing and reporting are different jobs: the page
+      # names every dead feed and dead ticker either way, but nobody reads a
+      # page to find out that nobody should be reading it. This is the part
+      # that reaches out.
+      - name: Fail if the digest decayed
+        if: ${{ !inputs.dry_run && !inputs.check_feeds && !inputs.check_markets && !inputs.check_images }}
+        run: python3 digest/digest.py --check-floors

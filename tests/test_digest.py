@@ -1025,6 +1025,117 @@ class TestPointerEmail(unittest.TestCase):
         self.assertNotIn("Open the full digest", md)
 
 
+class TestFloors(unittest.TestCase):
+    """A run that publishes is not the same as a run that worked.
+
+    Every failure here is already named on the page — a dead feed, a dead
+    ticker, a picture that stopped being parsed. The floors exist because
+    naming it on a page nobody opens that week is not telling anyone.
+    """
+
+    def setUp(self):
+        self.cfg = dict(CFG, floors={"feeds_answering": 2, "eligible": 1,
+                                     "tickers_priced": 2, "image_share": 0.20})
+        _, _, _, self.data = ss.build(dict(self.cfg), NOW, fetcher=fake_fetch)
+        self.data["markets"] = {"span": None, "failures": [],
+                                "moves": [{"label": "A", "pct": 1.0, "first": 1, "last": 2},
+                                          {"label": "B", "pct": -1.0, "first": 2, "last": 1}]}
+        for sig in self.data["signals"]:
+            sig["image"] = "https://e.test/a.jpg"
+
+    def test_a_healthy_run_crosses_nothing(self):
+        self.assertEqual(ss.check_floors(self.data, self.cfg), [])
+
+    def test_dead_feeds_cross_the_floor_and_are_named(self):
+        self.data["broken"] = [f"Feed {i} (timed out)" for i in range(
+            self.data["counts"]["feeds"] - 1)]
+        out = ss.check_floors(self.data, self.cfg)
+        self.assertEqual(len(out), 1)
+        self.assertIn("feeds answered", out[0])
+        self.assertIn("Feed 0 (timed out)", out[0],
+                      "a breach that does not say which feed died is a shrug")
+
+    def test_a_thin_digest_crosses_the_floor(self):
+        self.data["counts"]["eligible"] = 0
+        out = ss.check_floors(self.data, self.cfg)
+        self.assertTrue(any("cleared the threshold" in b for b in out))
+
+    def test_dead_tickers_cross_the_floor_and_are_named(self):
+        self.data["markets"] = {"span": None, "moves": [],
+                                "failures": ["AMD (no data)", "TSLA (no data)"]}
+        out = ss.check_floors(self.data, self.cfg)
+        self.assertTrue(any("tickers priced" in b for b in out))
+        self.assertTrue(any("AMD (no data)" in b for b in out))
+
+    def test_the_image_parser_going_quiet_crosses_the_floor(self):
+        # The failure this one is actually for: feed_image returns "" for
+        # everything after a markup change, the page still publishes, and
+        # every card falls back to a tint. Nothing else would notice.
+        for sig in self.data["signals"]:
+            sig["image"] = ""
+        out = ss.check_floors(self.data, self.cfg)
+        self.assertTrue(any("picture" in b for b in out))
+
+    def test_image_share_is_measured_over_what_is_shown(self):
+        # Below-threshold items are on the page but not in front of anyone.
+        # Counting them would let the floor be met by items nobody sees.
+        for sig in self.data["signals"]:
+            sig["image"] = "" if sig["above"] else "https://e.test/a.jpg"
+        self.assertTrue(any("picture" in b for b in ss.check_floors(self.data, self.cfg)))
+
+    def test_a_floor_that_is_not_configured_is_not_policed(self):
+        # Leaving one out has to be a decision somebody made, not a default
+        # that drifted in and started failing Mondays.
+        self.data["broken"] = ["everything"] * 99
+        self.data["counts"]["eligible"] = 0
+        self.assertEqual(ss.check_floors(self.data, dict(CFG, floors={})), [])
+        self.assertEqual(ss.check_floors(self.data, dict(CFG)), [])
+
+    def test_an_empty_digest_does_not_divide_by_zero(self):
+        self.data["signals"] = []
+        out = ss.check_floors(self.data, dict(self.cfg, floors={"image_share": 0.2}))
+        self.assertEqual(len(out), 1)
+
+    def test_several_breaches_are_all_reported(self):
+        # Not the first one. A week where the feeds and the prices both went
+        # is a different week from one where only the feeds did.
+        self.data["broken"] = [f"F{i}" for i in range(self.data["counts"]["feeds"])]
+        self.data["markets"] = {"span": None, "moves": [], "failures": []}
+        self.assertEqual(len(ss.check_floors(self.data, self.cfg)), 2)
+
+
+class TestTheRealFloors(unittest.TestCase):
+    """The configured floors, against the digest that is actually published.
+
+    A floor set above what the project produces on a good day fails every
+    Monday and gets ignored by the third week, which is worse than no floor.
+    """
+
+    def setUp(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        self.cfg = json.loads((root / "digest" / "feeds.json").read_text())
+        self.floors = self.cfg.get("floors") or {}
+        published = root / "site" / "latest.json"
+        self.published = json.loads(published.read_text()) if published.exists() else None
+
+    def test_the_floors_are_configured(self):
+        self.assertEqual(set(self.floors),
+                         {"feeds_answering", "eligible", "tickers_priced", "image_share"})
+
+    def test_no_floor_asks_for_more_than_exists(self):
+        self.assertLessEqual(self.floors["feeds_answering"], len(self.cfg["feeds"]))
+        wl = (self.cfg.get("markets") or {}).get("watchlist", [])
+        self.assertLessEqual(self.floors["tickers_priced"], len(wl))
+        self.assertLess(self.floors["image_share"], 1.0)
+
+    def test_the_last_published_digest_clears_them(self):
+        if not self.published:
+            self.skipTest("nothing published yet")
+        self.assertEqual(ss.check_floors(self.published, self.cfg), [],
+                         "a floor the current digest already fails will be ignored "
+                         "by the third Monday")
+
+
 class TestHtmlEmail(unittest.TestCase):
     """The HTML part. A mail client is not a browser: no JavaScript anywhere,
     remote images off by default in a good many of them, and Outlook still

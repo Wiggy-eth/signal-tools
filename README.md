@@ -12,11 +12,11 @@ asked for them.
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 
-**228 tests.** No dependencies — Python standard library and plain Node, so
+**240 tests.** No dependencies — Python standard library and plain Node, so
 there is nothing to install and nothing to keep up to date.
 
 ```bash
-cd tests && python3 -m unittest discover    # 197
+cd tests && python3 -m unittest discover    # 209
 node tests/triage.test.js                   # 31
 ```
 
@@ -83,6 +83,24 @@ Three decisions worth knowing about:
   announcing a rate decision outranks four newspapers reporting that it did.
 - **A ticker that does not answer is named too.** A movers table that
   silently shrinks to whatever worked is a table that lies by omission.
+
+Naming it is not the same as reporting it, though. All three of those
+land on a page, and nobody opens the page in the week where the point is
+that the page is empty. So the run has floors — how many feeds answered,
+how many items cleared the threshold, how many tickers priced, what share
+of the shown items still have a picture — and crossing one turns the run
+red after the digest has been written, committed and pushed. The alarm is
+not a rollback: a bad week is still a week, and it is still recorded.
+
+```bash
+python3 digest/digest.py --check-floors    # the step CI runs last
+```
+
+The floors live in `digest/feeds.json` and a floor left out is not
+policed, so dropping one has to be a decision somebody made rather than a
+default that drifted in. A test runs them against the digest that is
+actually published, because a floor set above what a good day produces
+fails every Monday and gets ignored by the third week.
 
 [More →](digest/)
 
