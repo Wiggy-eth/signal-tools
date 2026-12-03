@@ -8,7 +8,7 @@ asked for them.
 
 | | What it does | Run it |
 |---|---|---|
-| **[digest](digest/)** | Reads 21 feeds across finance, politics, environment and tech. Collapses the same story told by four outlets into one entry, ranks the rest, groups by topic, emails you the result on Monday. | GitHub Actions, weekly |
+| **[digest](digest/)** | Reads 24 feeds across finance, politics, environment and tech. Collapses the same story told by four outlets into one entry, ranks the rest, groups by topic, emails you the result on Monday. | GitHub Actions, weekly |
 | **[receipts](receipts/)** | Reads a piece of writing back to you and finds every sentence that asserts something about the world — numbers, superlatives, absolutes, "studies show". | CLI, or a CI check |
 | **[triage](triage/)** | Ranks notifications by how fast they start costing something, what they cost, whether you can act, and how often that kind has been nothing. 20 notifications → 3 interruptions. | [Live tool](https://wiggy-eth.github.io/signal-tools/triage/), CLI, or an adapter |
 

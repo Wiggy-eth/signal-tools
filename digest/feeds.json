@@ -50,8 +50,8 @@
       "source_class": "primary"
     },
     {
-      "name": "CBC Politics",
-      "url": "https://rss.cbc.ca/lineup/politics.xml",
+      "name": "Global News politics",
+      "url": "https://globalnews.ca/politics/feed/",
       "topic": "political",
       "source_class": "major_press"
     },
@@ -120,6 +120,12 @@
       "url": "https://www.nature.com/nclimate.rss",
       "topic": "environmental",
       "source_class": "research"
+    },
+    {
+      "name": "Canada's National Observer",
+      "url": "https://www.nationalobserver.com/front/rss",
+      "topic": "environmental",
+      "source_class": "trade_press"
     },
     {
       "name": "Hacker News front page",
@@ -246,33 +252,15 @@
       "topic": "financial",
       "reason": "HTTP 403 to automated clients. Replaced by SEC press releases, which answers.",
       "last_probed": "2026-12-03"
+    },
+    {
+      "name": "CBC Politics",
+      "url": "https://rss.cbc.ca/lineup/politics.xml",
+      "source_class": "major_press",
+      "topic": "political",
+      "reason": "Timed out on three consecutive probes, as did every other cbc.ca feed path tried. Replaced by Global News politics. Worth re-probing from a different network before concluding the feed is gone.",
+      "last_probed": "2026-12-03"
     }
   ],
-  "blocked_note": "Feeds with no URL that answers an automated client. Probed with `python3 digest/digest.py --check-feeds`. Listed rather than deleted: a source you cannot reach is a known gap, not an absence.",
-  "candidates": [
-    {
-      "name": "CBC politics (legacy path)",
-      "url": "https://www.cbc.ca/webfeed/rss/rss-politics"
-    },
-    {
-      "name": "CBC top stories",
-      "url": "https://www.cbc.ca/webfeed/rss/rss-topstories"
-    },
-    {
-      "name": "CTV News politics",
-      "url": "https://www.ctvnews.ca/rss/ctvnews-ca-politics-public-rss-1.822302"
-    },
-    {
-      "name": "Global News politics",
-      "url": "https://globalnews.ca/politics/feed/"
-    },
-    {
-      "name": "National Observer",
-      "url": "https://www.nationalobserver.com/front/rss"
-    },
-    {
-      "name": "Parliament of Canada news",
-      "url": "https://www.ourcommons.ca/en/rss/news"
-    }
-  ]
+  "blocked_note": "Feeds with no URL that answers an automated client. Probed with `python3 digest/digest.py --check-feeds`. Listed rather than deleted: a source you cannot reach is a known gap, not an absence."
 }
