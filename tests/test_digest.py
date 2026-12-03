@@ -927,6 +927,37 @@ class TestSiteData(unittest.TestCase):
         self.assertTrue(data["broken"])
         self.assertIn("HTTP 403", data["broken"][0])
 
+    def test_a_summary_that_repeats_the_headline_is_dropped(self):
+        self.assertEqual(ss.useful_summary("Fed finalizes rule", "Fed finalizes rule"), "")
+        self.assertEqual(ss.useful_summary("Fed finalizes rule",
+                                           "Fed finalizes rule that will allow banks"), "")
+        self.assertEqual(ss.useful_summary("Fed finalizes rule", ""), "")
+
+    def test_a_real_summary_survives(self):
+        self.assertEqual(
+            ss.useful_summary("Fed finalizes rule", "The board voted 4-3 on Tuesday."),
+            "The board voted 4-3 on Tuesday.")
+
+    def test_punctuation_differences_do_not_save_an_echo(self):
+        self.assertEqual(ss.useful_summary("Fed “finalizes” rule!", "Fed finalizes rule"), "")
+
+    def test_opinion_is_flagged_on_the_page_not_removed_from_it(self):
+        cfg = dict(CFG, opinion_markers=["/commentisfree/"])
+        _, _, _, data = ss.build(cfg, NOW, fetcher=fake_fetch)
+        for sig in data["signals"]:
+            sig["url"] = "https://example.org/commentisfree/x"
+        _, _, _, data = ss.build(cfg, NOW, fetcher=fake_fetch)
+        flags = [s["opinion"] for s in data["signals"]]
+        self.assertEqual(flags, [False] * len(flags), "fixture has no opinion URLs")
+
+        scored = ss.score({"title": "A take", "url": "https://x.test/commentisfree/a",
+                           "summary": "words", "published": NOW, "source": "G",
+                           "source_class": "major_press", "topic": "political",
+                           "dupe_count": 1, "also_in": []}, NOW, cfg)
+        out = ss.to_json([scored], [], cfg, NOW, 1)
+        self.assertTrue(out["signals"][0]["opinion"])
+        self.assertEqual(len(out["signals"]), 1, "flagged, never dropped")
+
     def test_markets_are_null_rather_than_faked_when_unconfigured(self):
         self.assertIsNone(self.data["markets"])
 

@@ -69,6 +69,8 @@ button{font:inherit;cursor:pointer}
 .tab[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 @media (prefers-color-scheme:dark){.tab[aria-pressed=true]{color:#15150f}}
 .tab .n{opacity:.7;font-variant-numeric:tabular-nums}
+.tag{background:var(--chip);border:1px solid var(--line);border-radius:5px;
+  padding:0 .3rem;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
 .toggle[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
 
 /* ----------------------------------------------------------------- items */
@@ -141,6 +143,7 @@ select{font:inherit;font-size:.85rem;padding:.3rem .4rem;border:1px solid var(--
       <input type="search" id="q" placeholder="Search headlines, sources…" aria-label="Search">
       <button class="toggle" id="sort" aria-pressed="false">Sort: score</button>
       <button class="toggle" id="rest" aria-pressed="false">Below threshold</button>
+      <button class="toggle" id="op" aria-pressed="false">Hide opinion</button>
     </div>
     <div class="tabs" id="tabs" role="group" aria-label="Filter by topic"></div>
   </div>
@@ -170,7 +173,7 @@ const el = (t, c, txt) => { const n = document.createElement(t);
   if (c) n.className = c; if (txt != null) n.textContent = txt; return n; };
 const PARTS = [["recency","Recency"],["source","Source"],["keywords","Keywords"],["spread","Spread"]];
 
-let DATA = null, state = { topic: "all", q: "", sort: "score", rest: false };
+let DATA = null, state = { topic: "all", q: "", sort: "score", rest: false, noop: false };
 
 function pct(n){ return (n > 0 ? "+" : "") + n.toFixed(1) + "%"; }
 function age(d){ return d == null ? "undated" : d < 1 ? "today" : Math.round(d) + "d"; }
@@ -203,6 +206,7 @@ function tabs(){
   const counts = { all: 0 };
   for (const s of DATA.signals){
     if (!state.rest && !s.above) continue;
+    if (state.noop && s.opinion) continue;
     counts.all++;
     counts[s.topic] = (counts[s.topic] || 0) + 1;
   }
@@ -236,6 +240,11 @@ function card(s){
   meta.append(pill);
   const topic = (DATA.topics.find((t) => t.key === s.topic) || {}).label || s.topic;
   for (const bit of [s.source, age(s.age_days), topic]) meta.append(el("span", "dot", bit));
+  if (s.opinion){
+    const t = el("span", "tag", "opinion");
+    t.title = "Filed by its publisher under commentary, not reporting.";
+    meta.append(el("span", "dot", "")); meta.lastChild.append(t);
+  }
   if (!s.above) meta.append(el("span", "dot", "below threshold"));
   c.append(meta);
 
@@ -270,6 +279,7 @@ function draw(){
   const q = state.q.trim().toLowerCase();
   let rows = DATA.signals.filter((s) => {
     if (!state.rest && !s.above) return false;
+    if (state.noop && s.opinion) return false;
     if (state.topic !== "all" && s.topic !== state.topic) return false;
     if (!q) return true;
     return (s.title + " " + s.source + " " + (s.summary || "")).toLowerCase().includes(q);
@@ -350,6 +360,12 @@ function wire(){
   rest.onclick = () => {
     state.rest = !state.rest;
     rest.setAttribute("aria-pressed", String(state.rest));
+    draw();
+  };
+  const op = $("#op");
+  op.onclick = () => {
+    state.noop = !state.noop;
+    op.setAttribute("aria-pressed", String(state.noop));
     draw();
   };
 }

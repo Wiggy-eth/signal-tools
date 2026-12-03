@@ -537,9 +537,28 @@ def render(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
 # in a browser arrives flattened — which is exactly what happened. The page
 # has no such constraint, and it can filter, search and sort, which an email
 # cannot do at all.
+def _norm(t: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
+
+
+def useful_summary(title: str, summary: str) -> str:
+    """Several feeds set <description> to the headline again.
+
+    Printing it twice fills the card with nothing. Dropping it leaves the
+    card shorter and no less informative, which is the better trade.
+    """
+    if not summary:
+        return ""
+    a, b = _norm(title), _norm(summary)
+    if not b or b == a or b.startswith(a) or a.startswith(b):
+        return ""
+    return summary
+
+
 def to_json(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
             total_seen: int, moves=None, market_fail=None) -> dict:
     thr = cfg.get("surface_threshold", 5)
+    markers = cfg.get("opinion_markers", [])
     topics = cfg.get("topics", {})
     eligible = [s for s in signals if s["score"] >= thr]
 
@@ -553,7 +572,7 @@ def to_json(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
             "id": s.get("id"),
             "title": s["title"],
             "url": s["url"],
-            "summary": s["summary"],
+            "summary": useful_summary(s["title"], s["summary"]),
             "source": s["source"],
             "source_class": s["source_class"],
             "topic": s.get("topic", "other"),
@@ -569,6 +588,11 @@ def to_json(signals: list[dict], broken: list[str], cfg: dict, now: dt.datetime,
             "age_days": s.get("age_days"),
             "published": s["published"].isoformat() if s.get("published") else None,
             "above": s["score"] >= thr,
+            # Flagged, not hidden. A column is a legitimate thing to read;
+            # it is just not evidence that something happened, and it scores
+            # like reporting because recency and keyword density cannot tell
+            # the difference.
+            "opinion": any(m in (s["url"] or "") for m in markers),
         }
 
     markets = None
